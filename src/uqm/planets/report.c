@@ -350,7 +350,7 @@ DoDiscoveryReport (SOUND ReadOutSounds)
 			allocated = TRUE;
 			StrPtr = luaUqm_comm_stringInterpolate (StrPtr);
 		}
-		MakeReport (ReadOutSounds, StrPtr, (COUNT)strlen (StrPtr));
+		MakeReport (ReadOutSounds, StrPtr, (COUNT)utf8StringCount (StrPtr));
 		
 		luaUqm_comm_uninit ();
 		if (allocated)
