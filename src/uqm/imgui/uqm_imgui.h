@@ -296,6 +296,7 @@ ImFontConfig *InitializeFontConfig (ImFontConfig *font_cfg, const char *name,
 void AddFontFromResource (const char *res, float size);
 float GetDefaultFontSize (void);
 void DrawBorderAroundLastItem (void);
+void DrawBorderAroundChild (void);
 
 typedef struct im_rect
 {

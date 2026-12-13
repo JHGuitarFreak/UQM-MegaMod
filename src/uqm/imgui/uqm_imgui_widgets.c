@@ -618,6 +618,20 @@ DrawBorderAroundLastItem (void)
 }
 
 void
+DrawBorderAroundChild (void)
+{
+	ImVec2 ch_min, ch_max, ch_size;
+	ImDrawList *draw_list = ImGui_GetWindowDrawList ();
+
+	ch_min = ImGui_GetWindowPos ();
+	ch_size = ImGui_GetWindowSize ();
+	ch_max = MAKE_IV2 (ch_min.x + ch_size.x, ch_min.y + ch_size.y);
+
+	ImDrawList_AddRectEx (draw_list, ch_min, ch_max, U32_FRAMEBG_ACT_GS,
+			style->ChildRounding, style->ChildBorderSize, 0);
+}
+
+void
 ImGui_DrawFilledRect (IM_RECT *rect)
 {
 	ImDrawList *draw_list = ImGui_GetWindowDrawList ();

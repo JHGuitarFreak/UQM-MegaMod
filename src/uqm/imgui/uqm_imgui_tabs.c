@@ -310,9 +310,6 @@ UQM_ImGui_Tabs (TabState *state)
 
 	active_tab = state->active_tab;
 
-	// Without this the border doesn't draw correctly around the navbar
-	DrawBorderAroundLastItem ();
-
 	// Begin NavBar
 	ImGui_BeginChild ("NavBar", MAKE_IV2 (0.0f, temp_height), IGCF_B, 0);
 
@@ -442,8 +439,8 @@ UQM_ImGui_Tabs (TabState *state)
 		if (ImGui_Button (ImStr (NAV_TAB_STR_BASE + 10))) // No
 			ImGui_CloseCurrentPopup ();
 
+		DrawBorderAroundChild ();
 		ImGui_EndChild ();
-		DrawBorderAroundLastItem ();
 
 		if (!ImGui_IsMouseHoveringRectEx (ImGui_GetItemRectMin (),
 				ImGui_GetItemRectMax (), false) && ImGui_IsMouseClicked (0))
@@ -455,9 +452,9 @@ UQM_ImGui_Tabs (TabState *state)
 	} // Exit Modal
 
 	temp_height = ImGui_GetItemRectMax ().y - 1;
-	ImGui_EndChild (); // NavBar
 
-	DrawBorderAroundLastItem ();
+	DrawBorderAroundChild ();
+	ImGui_EndChild (); // NavBar
 	// NavBar Ends
 
 	if (active_tab != JOURNAL_MENU)
@@ -507,8 +504,8 @@ UQM_ImGui_Tabs (TabState *state)
 
 		temp_width = ImGui_GetItemRectMax ().x + scale;
 
+		DrawBorderAroundChild ();
 		ImGui_EndChild (); // Sidebar
-		DrawBorderAroundLastItem ();
 
 		ImGui_SameLine ();
 	} // Sidebar Ends
@@ -595,7 +592,8 @@ UQM_ImGui_Tabs (TabState *state)
 	}
 
 	ImGui_EndChild (); // ##PagePadding
+
+	DrawBorderAroundChild ();
 	ImGui_EndChild (); // Content
-	DrawBorderAroundLastItem ();
 	// Content Ends
 }

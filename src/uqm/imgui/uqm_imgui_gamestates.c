@@ -739,7 +739,7 @@ GamestatesTab01 (void)
 				}
 
 				ImGui_PopID ();
-			}ImGui_EndChild ();
+			} ImGui_EndChild ();
 
 			DrawBorderAroundLastItem ();
 		}
