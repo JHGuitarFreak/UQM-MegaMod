@@ -614,7 +614,7 @@ DrawBorderAroundLastItem (void)
 	ImVec2 min = ImGui_GetItemRectMin ();
 	ImVec2 max = ImGui_GetItemRectMax ();
 	ImDrawList_AddRectEx (draw_list, min, max, U32_FRAMEBG_ACT_GS,
-		style->ChildRounding, style->ChildBorderSize, 0);
+			style->ChildRounding, style->ChildBorderSize, 0);
 }
 
 void
@@ -1091,7 +1091,6 @@ UQM_ImGui_Style (void)
 	style->LogSliderDeadzone = 4;
 	style->TabRounding = 4;
 	style->SelectablesRounding = 4;
-	style->MenuItemRounding = 4;
 	style->TabBarBorderSize = 4;
 	style->SelectableTextAlign = CENTER_IT;
 	style->FontScaleMain = 1.0f;
