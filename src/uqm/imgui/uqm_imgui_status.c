@@ -1192,10 +1192,10 @@ void draw_stars_menu (void)
 		Spacer ();
 
 		ImGui_AlignTextToFramePadding ();
-		ImGui_TextUnformatted (ImStr (DBG_STA_STR_BASE + 7)); // X/Y Range
+		ImGui_Text (ImStr (DBG_STA_STR_BASE + 7), "X"); // X Range
 		ImGui_SameLine ();
 		ImGui_SliderIntRange ("##XRange", &min_x, &max_x, 0, 9999, "%d", 0, 0);
-		ImGui_TextUnformatted (ImStr (DBG_STA_STR_BASE + 7)); // X/Y Range
+		ImGui_Text (ImStr (DBG_STA_STR_BASE + 7), "Y"); // Y Range
 		ImGui_SameLine ();
 		ImGui_SliderIntRange ("##YRange", &min_y, &max_y, 0, 9999, "%d", 0, 0);
 
