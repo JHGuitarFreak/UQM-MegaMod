@@ -1151,7 +1151,7 @@ void draw_stars_menu (void)
 		star_colour = ImStrArr (DBG_STA_STR_BASE + 1);
 	}
 
-	ImGui_BeginStyledChild ("##StarFilters", ZERO_F, CH_FLAT_NAV, 0, NULL);
+	ImGui_BeginStyledChild ("##StarFilters", content_col_size, CH_FLAT_NAV, 0, NULL);
 	{
 		ImGui_SeparatorText (ImStr (DBG_STA_STR_BASE + 2)); // Filters
 
@@ -1169,7 +1169,7 @@ void draw_stars_menu (void)
 		ImGui_SameLine ();
 		ImGui_Checkbox ("##FilterTypeBool", &filter_type_bool);
 		ImGui_SameLine ();
-		ImGui_ComboChar ("##FilterTypeCombo", &filter_type, star_type,
+		ImGui_SizedComboChar ("##FilterTypeCombo", &filter_type, star_type,
 				NUM_STAR_TYPES);
 
 		Spacer ();
@@ -1179,7 +1179,7 @@ void draw_stars_menu (void)
 		ImGui_SameLine ();
 		ImGui_Checkbox ("##FilterColourBool", &filter_colour_bool);
 		ImGui_SameLine ();
-		ImGui_ComboChar ("##FilterColourCombo", &filter_colour,
+		ImGui_SizedComboChar ("##FilterColourCombo", &filter_colour,
 				star_colour, NUM_STAR_COLORS);
 
 		Spacer ();
@@ -1192,9 +1192,10 @@ void draw_stars_menu (void)
 		Spacer ();
 
 		ImGui_AlignTextToFramePadding ();
-		ImGui_TextUnformatted (ImStr (DBG_STA_STR_BASE + 7)); // X/Y Range
+		ImGui_Text (ImStr (DBG_STA_STR_BASE + 7), "X"); // X Range
 		ImGui_SameLine ();
 		ImGui_SliderIntRange ("##XRange", &min_x, &max_x, 0, 9999, "%d", 0, 0);
+		ImGui_Text (ImStr (DBG_STA_STR_BASE + 7), "Y"); // Y Range
 		ImGui_SameLine ();
 		ImGui_SliderIntRange ("##YRange", &min_y, &max_y, 0, 9999, "%d", 0, 0);
 
