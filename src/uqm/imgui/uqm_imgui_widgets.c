@@ -1059,6 +1059,16 @@ UQM_ImGui_Style (void)
 
 	ImGui_StyleColorsDark (NULL);
 
+	colors[ImGuiCol_TextDisabled] = MAKE_IV4 (0.50f, 0.50f, 0.50f, 1.00f);
+	colors[ImGuiCol_FrameBg] = MAKE_IV4 (0.16f, 0.29f, 0.48f, 0.54f);
+	colors[ImGuiCol_FrameBgHovered] = MAKE_IV4 (0.26f, 0.59f, 0.98f, 0.40f);
+	colors[ImGuiCol_FrameBgActive] = MAKE_IV4 (0.26f, 0.59f, 0.98f, 0.67f);
+	//colors[ImGuiCol_CheckboxSelectedBg] = ImLerp (colors[ImGuiCol_FrameBg], colors[ImGuiCol_FrameBgHovered], 0.65f);
+	colors[ImGuiCol_CheckboxSelectedBg] = MAKE_IV4 (0.225f, 0.485f, 0.805f, 0.485f);
+	colors[ImGuiCol_TableHeaderBg] = MAKE_IV4 (0.19f, 0.19f, 0.20f, 1.00f);
+	colors[ImGuiCol_TableBorderStrong] = MAKE_IV4 (0.31f, 0.31f, 0.35f, 1.00f);
+	colors[ImGuiCol_TableBorderLight] = MAKE_IV4 (0.23f, 0.23f, 0.25f, 1.00f);
+
 	colors[ImGuiCol_WindowBg] = transparent;
 	colors[ImGuiCol_ModalWindowDimBg] = MAKE_IV4 (0, 0, 0, 0.64f);
 	colors[ImGuiCol_ChildBg] = MAKE_IV4 (0.06f, 0.06f, 0.06f, 0.80f);
