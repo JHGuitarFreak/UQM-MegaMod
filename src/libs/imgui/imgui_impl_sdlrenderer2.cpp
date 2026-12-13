@@ -55,8 +55,8 @@
 #endif
 
 // SDL
-#include <SDL_render.h>
-#include <SDL_version.h>
+#include <SDL2/SDL_render.h>
+#include <SDL2/SDL_version.h>
 #if !SDL_VERSION_ATLEAST(2,0,17)
 #error This backend requires SDL 2.0.17+ because of SDL_RenderGeometry() function
 #endif

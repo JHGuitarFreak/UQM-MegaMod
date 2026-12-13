@@ -801,6 +801,8 @@ CIMGUI_API bool ImGui_VSliderInt(const char* label, ImVec2 size, int* v, int v_m
 CIMGUI_API bool ImGui_VSliderIntEx(const char* label, ImVec2 size, int* v, int v_min, int v_max, const char* format /* = "%d" */, ImGuiSliderFlags flags /* = 0 */);
 CIMGUI_API bool ImGui_VSliderScalar(const char* label, ImVec2 size, ImGuiDataType data_type, void* p_data, const void* p_min, const void* p_max);                               // Implied format = NULL, flags = 0
 CIMGUI_API bool ImGui_VSliderScalarEx(const char* label, ImVec2 size, ImGuiDataType data_type, void* p_data, const void* p_min, const void* p_max, const char* format /* = NULL */, ImGuiSliderFlags flags /* = 0 */);
+CIMGUI_API bool ImGui_SliderFloatRange (const char *label, float *v_current_min, float *v_current_max, float v_min, float v_max, const char *format, ImGuiSliderFlags flags, float step);
+CIMGUI_API bool ImGui_SliderIntRange (const char *label, int *v_current_min, int *v_current_max, int v_min, int v_max, const char *format, ImGuiSliderFlags flags, int step);
 
 // Widgets: Input with Keyboard
 // - If you want to use InputText() with std::string or any custom dynamic string type, use the wrapper in misc/cpp/imgui_stdlib.h/.cpp!
@@ -2071,6 +2073,7 @@ typedef enum
     ImGuiStyleVar_DragDropTargetRounding,       // float     DragDropTargetRounding
     ImGuiStyleVar_ButtonTextAlign,              // ImVec2    ButtonTextAlign
     ImGuiStyleVar_SelectableTextAlign,          // ImVec2    SelectableTextAlign
+    ImGuiStyleVar_SelectablesRounding,          // float     SelectablesRounding
     ImGuiStyleVar_SeparatorSize,                // float     SeparatorSize
     ImGuiStyleVar_SeparatorTextBorderSize,      // float     SeparatorTextBorderSize
     ImGuiStyleVar_SeparatorTextAlign,           // ImVec2    SeparatorTextAlign
@@ -2524,6 +2527,7 @@ struct ImGuiStyle_t
     ImGuiDir           ColorButtonPosition;               // Side of the color button in the ColorEdit4 widget (left/right). Defaults to ImGuiDir_Right.
     ImVec2             ButtonTextAlign;                   // Alignment of button text when button is larger than text. Defaults to (0.5f, 0.5f) (centered).
     ImVec2             SelectableTextAlign;               // Alignment of selectable text. Defaults to (0.0f, 0.0f) (top-left aligned). It's generally important to keep this left-aligned if you want to lay multiple items on a same line.
+    float              SelectablesRounding;               // Radius of selectable/menuitem corners rounding. Set to 0.0f to have rectangular selection.
     float              InputTextCursorSize;               // Thickness of cursor/caret in InputText().
     float              SeparatorSize;                     // Thickness of border in Separator(). Must be >= 1.0f.
     float              SeparatorTextBorderSize;           // Thickness of border in SeparatorText()

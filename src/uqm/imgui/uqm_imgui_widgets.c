@@ -614,7 +614,7 @@ DrawBorderAroundLastItem (void)
 	ImVec2 min = ImGui_GetItemRectMin ();
 	ImVec2 max = ImGui_GetItemRectMax ();
 	ImDrawList_AddRectEx (draw_list, min, max, U32_FRAMEBG_ACT_GS,
-		style->ChildRounding, 0, style->ChildBorderSize);
+		style->ChildRounding, style->ChildBorderSize, 0);
 }
 
 void
@@ -733,7 +733,7 @@ UQM_DrawDeadzone (const char *label, int player, int stick)
 	// Outer circle
 	color = ColorToU32 (WIDGET_DISABLED_COLOR);
 	ImDrawList_AddCircleEx (dlist, center, RADIUS, color, 0,
-			SCALE_IT (2.0f));
+			SCALE_IT (2.0f), 0);
 
 	// Deadzone circle
 	if (magnitude >= (cur_dzone * cur_dzone))
@@ -741,7 +741,7 @@ UQM_DrawDeadzone (const char *label, int player, int stick)
 	else
 		color = ColorToU32 (WIDGET_ACTIVE_COLOR);
 	ImDrawList_AddCircleEx (dlist, center, dzone_radius, color, 0,
-			SCALE_IT (1.0f));
+			SCALE_IT (1.0f), 0);
 
 	// Auto-Thrust circle
 	if (magnitude >= (undead_zone * undead_zone))
@@ -749,12 +749,12 @@ UQM_DrawDeadzone (const char *label, int player, int stick)
 	else
 		color = ColorToU32 (WIDGET_BONUS_COLOR);
 	ImDrawList_AddCircleEx (dlist, center, undead_radius, color, 0,
-			SCALE_IT (1.0f));
+			SCALE_IT (1.0f), 0);
 
 	// Analog position indicator
 	color = ColorToU32 (DULL_RED_COLOR);
 	ImDrawList_AddLineEx (dlist, center, analog_pt, color,
-			SCALE_IT (1.0f));
+			SCALE_IT (1.0f), 0);
 	color = ColorToU32 (BRIGHT_RED_COLOR);
 	ImDrawList_AddCircleFilled (dlist, analog_pt,
 			SCALE_IT (2.0f), color, 0);
@@ -1081,6 +1081,7 @@ UQM_ImGui_Style (void)
 	style->LogSliderDeadzone = 4;
 	style->TabRounding = 4;
 	style->SelectablesRounding = 4;
+	style->MenuItemRounding = 4;
 	style->TabBarBorderSize = 4;
 	style->SelectableTextAlign = CENTER_IT;
 	style->FontScaleMain = 1.0f;
@@ -1122,6 +1123,7 @@ UQM_ScaleAllSizes (void)
 	style->ImageBorderSize = SCALE_IT (1.0f);
 	style->TabRounding = SCALE_IT (4.0f);
 	style->SelectablesRounding = SCALE_IT (4.0f);
+	style->MenuItemRounding = SCALE_IT (4.0f);
 	style->TabMinWidthBase = SCALE_IT (1.0f);
 	style->TabMinWidthShrink = SCALE_IT (80.0f);
 	style->TabBarBorderSize = SCALE_IT (4.0f);
