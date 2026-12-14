@@ -65,38 +65,6 @@ draw_settings_menu (void)
 
 	Spacer ();
 
-	{	// Font Selector
-		int i, font_selection = 0;
-		const ImFontAtlas *font_atlas = io->Fonts;
-		const int num_fonts = FONT_NUM_FONTS;
-		const char **font_names = HMalloc (num_fonts * sizeof (const char *));
-
-		for (i = 0; i < num_fonts; i++)
-		{
-			if (io->FontDefault == font_atlas->Fonts.Data[i])
-			{
-				font_selection = i;
-				break;
-			}
-		}
-
-		for (i = 0; i < num_fonts; i++)
-		{
-			font_names[i] = ImFont_GetDebugName (font_atlas->Fonts.Data[i]);
-		}
-
-		if (ImGui_SizedComboChar (ImStr (GEN_SETT_STR_BASE + 1), // Font Selector
-				&font_selection, font_names, num_fonts))
-		{
-			io->FontDefault = font_atlas->Fonts.Data[font_selection];
-			ImPutInt (font_selection);
-		}
-
-		HFree (font_names);
-	}
-
-	Spacer ();
-
 	// UI Scale
 	ImGui_TextUnformatted (ImStr (GEN_SETT_STR_BASE + 4));
 
@@ -223,6 +191,7 @@ draw_settings_menu (void)
 	Spacer ();
 
 	ImGui_Text ("Dear ImGui v%s", IMGUI_VERSION);
+	ImGui_Text ("Dear Bindings v%s", DEAR_BINDINGS_VERSION);
 
 	Spacer ();
 

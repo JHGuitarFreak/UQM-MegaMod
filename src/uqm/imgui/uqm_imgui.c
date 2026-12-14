@@ -92,8 +92,6 @@ UQM_ImGui_Init (void)
 
 	// Load resources
 	AddFontFromResource ("playerfont.ttf", 18.0f);
-	AddFontFromResource ("tinyfont.ttf",   18.0f);
-	AddFontFromResource ("urquanfont.ttf", 20.0f);
 	ImFontAtlas_AddFontDefault (io->Fonts, NULL);
 	AddFontFromResource ("icons.ttf", 18.0f);
 	LoadResourceIndex (configDir, "imgui.cfg", "imgui.");

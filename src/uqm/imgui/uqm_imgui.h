@@ -200,13 +200,8 @@ extern ImGuiStyle *style;
 enum
 {
 	FONT_PLAYER,
-	FONT_TINY,
-	FONT_URQUAN,
 	FONT_DEFAULT,
-
 	FONT_ICONS,
-
-	FONT_NUM_FONTS = FONT_ICONS
 };
 
 int NumberOfColumns (void);

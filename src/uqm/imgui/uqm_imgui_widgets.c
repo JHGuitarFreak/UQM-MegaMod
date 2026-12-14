@@ -890,14 +890,9 @@ UQM_SaveConfigs (void)
 void
 UQM_LoadImGuiSettings (void)
 {
-	int font_selection = 0;
 	float ui_scale = style->FontScaleMain;
 	bool nav_gamepad = 1;
 	float background_opacity = style->Colors[ImGuiCol_ChildBg].w;
-
-	ImGetInt (font_selection);
-	if (font_selection < io->Fonts->Fonts.Size && font_selection >= 0)
-		io->FontDefault = io->Fonts->Fonts.Data[font_selection];
 
 	ImGetFlt (ui_scale);
 	if (ui_scale >= 0.50f && ui_scale <= 3.0f)
