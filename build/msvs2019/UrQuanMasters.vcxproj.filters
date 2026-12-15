@@ -1578,6 +1578,9 @@
     <ClCompile Include="..\..\src\uqm\imgui\uqm_imgui_visuals.c">
       <Filter>Source Files\uqm\imgui %28uqm%29</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\uqm\starseed.c">
+      <Filter>Source Files\uqm</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\src\getopt\getopt.h">

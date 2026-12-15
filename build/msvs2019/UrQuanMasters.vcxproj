@@ -619,6 +619,7 @@ editbin /REBASE:BASE=0x400000 /DYNAMICBASE:NO "$(LocalDebuggerWorkingDirectory)$
     <ClCompile Include="..\..\src\uqm\ships\vux\vux.c" />
     <ClCompile Include="..\..\src\uqm\ships\yehat\yehat.c" />
     <ClCompile Include="..\..\src\uqm\ships\zoqfot\zoqfot.c" />
+    <ClCompile Include="..\..\src\uqm\starseed.c" />
     <ClCompile Include="..\..\src\uqm\supermelee\netplay\proto\npconfirm.c" />
     <ClCompile Include="..\..\src\uqm\supermelee\netplay\proto\ready.c" />
     <ClCompile Include="..\..\src\uqm\supermelee\netplay\proto\reset.c" />
