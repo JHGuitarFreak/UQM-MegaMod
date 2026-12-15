@@ -326,7 +326,7 @@ DefaultStarmap (STAR_DESC *starmap)
 {
 	if (!starmap)
 	{
-		fprintf (stderr, "DefaaultStarmap called with NULL starmap PTR.\n");
+		fprintf (stderr, "DefaultStarmap called with NULL starmap PTR.\n");
 		return;
 	}
 #ifdef DEBUG_STARSEED
@@ -345,6 +345,11 @@ DefaultStarmap (STAR_DESC *starmap)
 // 47 w dwarf 80 b dwarf 96 g dwarf 50 y dwarf 97 o dwarf 99 r dwarf
 //  5 w giant  4 b giant  4 g giant  2 y giant  5 o giant  4 r giant
 //  1 w super  1 b super  2 g super  3 y super  0 o super  2 r super
+
+#define NUM_DWARF 469 // Default number of dwarf stars
+#define NUM_GIANT  24 // Default number of giant stars
+#define NUM_SUPER   9 // Default number of super giant stars
+
 void
 SeedStarmap (STAR_DESC *starmap)
 {
@@ -364,34 +369,89 @@ SeedStarmap (STAR_DESC *starmap)
 
 	for (i = 0; i < NUM_SOLAR_SYSTEMS; i++)
 	{
+		BYTE lo, hi;
 		rand_val = RandomContext_Random (StarGenRNG);
-		// 469 is the default number of dwarf stars, and 24 the number of
-		// giant. Super giant is handled elsewhere.
-		starmap[i].Type = MAKE_STAR
-				(LOBYTE (rand_val) % (469 + 24) >= 24 ? DWARF_STAR : GIANT_STAR,
-				HIBYTE (rand_val) % NUM_STAR_COLORS,
-				-1);
+
+		lo = LOBYTE (rand_val) % (NUM_DWARF + NUM_GIANT);
+		lo = lo >= NUM_GIANT ? DWARF_STAR : GIANT_STAR;
+		hi = HIBYTE (rand_val) % NUM_STAR_COLORS;
+
+		starmap[i].Type = MAKE_STAR (lo, hi, -1);
 		starmap[i].Index = 0;
 	}
 }
 
 // Functions which know how a plotmap works call it "plot" so they can access
 // these internal define functions.
-#define PLOT_HARDCODE(id) (!plot[id].star && plot[id].star_pt.x != ~0 && \
-		plot[id].star_pt.y != ~0)
-#define PLOT_SET(id) (plot[id].star && plot[id].star_pt.x != ~0 && \
-		plot[id].star_pt.y != ~0)
-#define PLOT_MAX(pi,pj) ((pi > pj) ? \
-		plot[pi].dist_sq[pj] : plot[pj].dist_sq[pi])
-#define PLOT_MIN(pi,pj) ((pi < pj) ? \
-		plot[pi].dist_sq[pj] : plot[pj].dist_sq[pi])
-#define PLOT_MAX_SET(pi,pj,value) \
-		if (pi > pj) plot[pi].dist_sq[pj] = value; \
-		else plot[pj].dist_sq[pi] = value;
-#define PLOT_MIN_SET(pi,pj,value) \
-		if (pi < pj) plot[pi].dist_sq[pj] = value; \
-		else plot[pj].dist_sq[pi] = value;
-#define PLOT_WEIGHT(id) (plot[id].dist_sq[id])
+#define PLOT_WEIGHT(plot, id) ((plot)[(id)].dist_sq[(id)])
+
+static BOOLEAN
+PlotValidStarPt (PLOT_LOCATION *plot, COUNT id)
+{
+	return (plot[id].star_pt.x != ~0) && (plot[id].star_pt.y != ~0);
+}
+
+static BOOLEAN
+PlotHardcode (PLOT_LOCATION *plot, COUNT id)
+{
+	if (plot[id].star)
+		return FALSE;
+
+	return PlotValidStarPt (plot, id);
+}
+
+static BOOLEAN
+PlotSet (PLOT_LOCATION *plot, COUNT id)
+{
+	if (!plot[id].star)
+		return FALSE;
+
+	return PlotValidStarPt (plot, id);
+}
+
+static DWORD
+PlotMax (PLOT_LOCATION *plot, COUNT pi, COUNT pj)
+{
+	DWORD plot_max = 0;
+
+	if (pi > pj)
+		plot_max = plot[pi].dist_sq[pj];
+	else
+		plot_max = plot[pj].dist_sq[pi];
+
+	return plot_max;
+}
+
+static DWORD
+PlotMin (PLOT_LOCATION *plot, COUNT pi, COUNT pj)
+{
+	DWORD plot_min = 0;
+
+	if (pi < pj)
+		plot_min = plot[pi].dist_sq[pj];
+	else
+		plot_min = plot[pj].dist_sq[pi];
+
+	return plot_min;
+}
+
+static void
+PlotMaxSet (PLOT_LOCATION *plot, COUNT pi, COUNT pj, DWORD v)
+{
+	if (pi > pj)
+		plot[pi].dist_sq[pj] = v;
+	else
+		plot[pj].dist_sq[pi] = v;
+}
+
+static void
+PlotMinSet (PLOT_LOCATION *plot, COUNT pi, COUNT pj, DWORD v)
+{
+	if (pi < pj)
+		plot[pi].dist_sq[pj] = v;
+	else
+		plot[pj].dist_sq[pi] = v;
+}
 
 // This is purely for debugging purposes - print out the plot name by ID
 void
@@ -457,12 +517,15 @@ SetPlotLength (PLOT_LOCATION *plot, COUNT plotA, COUNT plotB,
 	}
 	// If you zero out max, it will treat it as MAX_PLOT (any length)
 	// If your plot max/min is too small/large, push it up/down to the cap
-	if ((max > MAX_PLOT) || (max == 0)) max = MAX_PLOT;
-	if (max < MIN_PLOT) max = MIN_PLOT;
-	if (min > MAX_PLOT) min = MAX_PLOT;
+	if ((max > MAX_PLOT) || (max == 0))
+		max = MAX_PLOT;
+	if (max < MIN_PLOT)
+		max = MIN_PLOT;
+	if (min > MAX_PLOT)
+		min = MAX_PLOT;
 
 	// If the plots already have a min or max, remove it from the plot_weight
-	if (PLOT_MIN (plotA, plotB) > 0)
+	if (PlotMin (plot, plotA, plotB) > 0)
 	{
 #ifdef DEBUG_STARSEED_TRACE
 		fprintf (stderr, "SetPlotLength reducing plot min ");
@@ -470,13 +533,13 @@ SetPlotLength (PLOT_LOCATION *plot, COUNT plotA, COUNT plotB,
 		fprintf (stderr, " (weight %d) to ", PLOT_WEIGHT (plotA));
 		print_plot_id (plotB);
 		fprintf (stderr, " (weight %d), min %d\n", PLOT_WEIGHT (plotB),
-				(UWORD) sqrt (PLOT_MIN (plotA, plotB)));
+				(UWORD) sqrt (PlotMin (plotA, plotB)));
 #endif
-		PLOT_WEIGHT (plotA) -= (UWORD) sqrt (PLOT_MIN (plotA, plotB));
-		PLOT_WEIGHT (plotB) -= (UWORD) sqrt (PLOT_MIN (plotA, plotB));
+		PLOT_WEIGHT (plot, plotA) -= (UWORD) sqrt (PlotMin (plot, plotA, plotB));
+		PLOT_WEIGHT (plot, plotB) -= (UWORD) sqrt (PlotMin (plot, plotA, plotB));
 	}
-	if (PLOT_MAX (plotA, plotB) != 0 &&
-			PLOT_MAX (plotA, plotB) < MAX_PLOT * MAX_PLOT)
+	if (PlotMax (plot, plotA, plotB) != 0 &&
+			PlotMax (plot, plotA, plotB) < MAX_PLOT * MAX_PLOT)
 	{
 #ifdef DEBUG_STARSEED_TRACE
 		fprintf (stderr, "SetPlotLength reducing plot max ");
@@ -484,21 +547,21 @@ SetPlotLength (PLOT_LOCATION *plot, COUNT plotA, COUNT plotB,
 		fprintf (stderr, " (weight %d) to ", PLOT_WEIGHT (plotA));
 		print_plot_id (plotB);
 		fprintf (stderr, " (weight %d), max %d\n", PLOT_WEIGHT (plotB),
-			MAX_PLOT - (UWORD) sqrt (PLOT_MAX (plotA, plotB)));
+			MAX_PLOT - (UWORD) sqrt (PlotMax (plotA, plotB)));
 #endif
-		PLOT_WEIGHT (plotA) += (UWORD) sqrt
-				(PLOT_MAX (plotA, plotB)) - MAX_PLOT;
-		PLOT_WEIGHT (plotB) += (UWORD) sqrt
-				(PLOT_MAX (plotA, plotB)) - MAX_PLOT;
+		PLOT_WEIGHT (plot, plotA) += (UWORD) sqrt
+				(PlotMax (plot, plotA, plotB)) - MAX_PLOT;
+		PLOT_WEIGHT (plot, plotB) += (UWORD) sqrt
+				(PlotMax (plot, plotA, plotB)) - MAX_PLOT;
 	}
 	
 	// Now set the plot lengths
-	PLOT_MIN_SET (plotA, plotB, min * min);
-	PLOT_MAX_SET (plotA, plotB, max * max);
+	PlotMinSet (plot, plotA, plotB, min * min);
+	PlotMaxSet (plot, plotA, plotB, max * max);
 
 	// Now we increase the weights
-	PLOT_WEIGHT (plotA) += min + MAX_PLOT - max;
-	PLOT_WEIGHT (plotB) += min + MAX_PLOT - max;
+	PLOT_WEIGHT (plot, plotA) += min + MAX_PLOT - max;
+	PLOT_WEIGHT (plot, plotB) += min + MAX_PLOT - max;
 }
 
 // Internal. (although it could be shared)
@@ -517,11 +580,11 @@ ConnectedPlot (PLOT_LOCATION *plot, COUNT plotA, COUNT plotB)
 		return 0;
 	}
 	// Plot MIN (capped at max pweight) + MAX weight - PLOT MAX (if valid)
-	return (PLOT_MIN (plotA, plotB) > MAX_PWEIGHT ?
-				MAX_PWEIGHT : PLOT_MIN (plotA, plotB)) +
-			((PLOT_MAX (plotA, plotB) == 0 ||
-			PLOT_MAX (plotA, plotB) > MAX_PWEIGHT) ?
-				0 : MAX_PWEIGHT - PLOT_MAX (plotA, plotB));
+	return (PlotMin (plot, plotA, plotB) > MAX_PWEIGHT ?
+				MAX_PWEIGHT : PlotMin (plot, plotA, plotB)) +
+			((PlotMax (plot, plotA, plotB) == 0 ||
+			PlotMax (plot, plotA, plotB) > MAX_PWEIGHT) ?
+				0 : MAX_PWEIGHT - PlotMax (plot, plotA, plotB));
 }
 
 // Used by GetNextPlot to re-iterate on a failed plot after pop-back.
@@ -546,12 +609,12 @@ GetNextPlot (PLOT_LOCATION *plot)
 	}
 
 	// If we're already working on one, continue to try that one.
-	if (next_plot < NUM_PLOTS && !PLOT_SET(next_plot))
+	if (next_plot < NUM_PLOTS && !PlotSet(plot, next_plot))
 		return next_plot;
 
 	// If we have hard coded plots still waiting to be placed, do one.
 	for (i = 0; i < NUM_PLOTS; i++)
-		if (PLOT_HARDCODE(i))
+		if (PlotHardcode(plot, i))
 			return next_plot = i;
 	
 #if 0
@@ -560,7 +623,7 @@ GetNextPlot (PLOT_LOCATION *plot)
 	// [Otherwise try and find one that's connected to the last one.]
 	for (i = 0; i < NUM_PLOTS && next_plot < NUM_PLOTS; i++)
 	{
-		if (ConnectedPlot (plot, next_plot, i) > top_weight && !PLOT_SET(i))
+		if (ConnectedPlot (plot, next_plot, i) > top_weight && !PlotSet(plot, i))
 		{
 			plot_id = i;
 			top_weight = ConnectedPlot (plot, next_plot, i);
@@ -570,16 +633,16 @@ GetNextPlot (PLOT_LOCATION *plot)
 
 	// Otherwise find the heaviest plot available.
 	for (i = 0; i < NUM_PLOTS; i++)
-		if ((PLOT_WEIGHT (i) > top_weight) && !(PLOT_SET(i)))
+		if ((PLOT_WEIGHT (plot, i) > top_weight) && !(PlotSet(plot, i)))
 		{
 			plot_id = i;
-			top_weight = PLOT_WEIGHT (i);
+			top_weight = PLOT_WEIGHT (plot, i);
 		}
 
 	// After loop if top weight is 0 (plot_id will also be 0) there may be
 	// unassigned plots without weight, find the first one:
 	if (top_weight == 0)
-		while ((plot_id < NUM_PLOTS) && (PLOT_SET(plot_id)))
+		while ((plot_id < NUM_PLOTS) && (PlotSet(plot, plot_id)))
 			plot_id++;
 
 	// Now plot_id contains either the first unassigned plot with highest
@@ -912,7 +975,7 @@ CheckValid (PLOT_LOCATION *plot, COUNT plot_id)
 				"with bad data or NULL: PTR", plot_id);
 		return FALSE;
 	}
-	if (!PLOT_SET(plot_id))
+	if (!PlotSet(plot, plot_id))
 	{
 		fprintf(stderr, "CheckValid (plotmap, plot_id) called %d.\n"
 				"with un-set plot:", plot_id);
@@ -922,9 +985,9 @@ CheckValid (PLOT_LOCATION *plot, COUNT plot_id)
 	{
 		if (i == plot_id)
 			continue; // Don't check yourself
-		if (!PLOT_SET(i))
+		if (!PlotSet(plot, i))
 			continue;
-		if (PLOT_MIN (plot_id, i) == 0 && PLOT_MAX (plot_id, i) == MAX_PWEIGHT)
+		if (PlotMin (plot, plot_id, i) == 0 && PlotMax (plot, plot_id, i) == MAX_PWEIGHT)
 			continue;
 		distance_sq = ((plot[plot_id].star_pt.x - plot[i].star_pt.x) *
 				(plot[plot_id].star_pt.x - plot[i].star_pt.x) +
@@ -932,11 +995,11 @@ CheckValid (PLOT_LOCATION *plot, COUNT plot_id)
 				(plot[plot_id].star_pt.y - plot[i].star_pt.y));
 #ifdef DEBUG_STARSEED_TRACE_X
 		fprintf (stderr, "__dsq %d mindsq %d maxdsq %d__", distance_sq,
-				PLOT_MIN (plot_id, i), PLOT_MAX (plot_id, i));
+				PlotMin (plot_id, i), PlotMax (plot_id, i));
 #endif
-		if (distance_sq < PLOT_MIN (plot_id, i) ||
-				(distance_sq > PLOT_MAX (plot_id, i) &&
-				PLOT_MAX (plot_id, i) > 0))
+		if (distance_sq < PlotMin (plot, plot_id, i) ||
+				(distance_sq > PlotMax (plot, plot_id, i) &&
+				PlotMax (plot, plot_id, i) > 0))
 			return FALSE;
 	}
 	return TRUE;
@@ -1376,7 +1439,7 @@ SeedPlot (PLOT_LOCATION *plotmap, STAR_DESC *starmap)
 	// choose a plot by weight
 	if ((plot_id = GetNextPlot (plotmap)) == NUM_PLOTS)
 	{
-		// Sanity check the placements - they all pass PLOT_SET(id)
+		// Sanity check the placements - they all pass PlotSet(plot, id)
 		// but may be missing from starmap.
 		//
 		// All plots are assigned, but any without location allocated
