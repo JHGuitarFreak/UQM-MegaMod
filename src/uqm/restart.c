@@ -960,7 +960,6 @@ StartGame (void)
 			optSeedType, optCustomSeed, optShipSeed ? "on" : "off");
 #endif
 	{
-		extern STAR_DESC starmap_array[];
 		extern const BYTE element_array[];
 		extern const PlanetFrame planet_array[];
 		extern POINT constell_array[];

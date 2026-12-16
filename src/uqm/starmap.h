@@ -35,6 +35,8 @@ extern STAR_DESC *CurStarDescPtr;
 extern STAR_DESC star_array[];
 extern POINT *constel_array;
 
+extern const STAR_DESC starmap_array[];
+
 // Global plot_map stores star_pt (coords) used while seeding into starmap
 // Once seeded the plot_map will contain STAR_DESC pointers to the
 // star locations on the starmap as well.
