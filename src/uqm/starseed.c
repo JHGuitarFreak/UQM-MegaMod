@@ -20,6 +20,7 @@
 
 #include "libs/log.h"
 #include "planets/planets.h"
+#include "libs/strings/strintrn.h"
 #include <time.h>
 
 RandomContext *StarGenRNG;
@@ -112,25 +113,25 @@ PLOT_LOCATION plot_map[NUM_PLOTS] = { 0 };
 #define QUASI_CENTER 5000
 #define CALC_VORTEX(a) ((a * VORTEX_SCALE) + QUASI_CENTER)
 
-PORTAL_LOCATION portalmap_array[NUM_HYPER_VORTICES + 1] =
-{
-	{ { 4091, 7748 }, { CALC_VORTEX (-12), CALC_VORTEX (-21) }, NULL },
-	{ { 3184, 4906 }, { CALC_VORTEX (  1), CALC_VORTEX (-20) }, NULL },
-	{ { 9211, 6104 }, { CALC_VORTEX (-16), CALC_VORTEX (-18) }, NULL },
-	{ { 5673, 1207 }, { CALC_VORTEX (  8), CALC_VORTEX (-17) }, NULL },
-	{ { 1910,  926 }, { CALC_VORTEX (  3), CALC_VORTEX (-13) }, NULL },
-	{ { 8607,  151 }, { CALC_VORTEX (-21), CALC_VORTEX ( -4) }, NULL },
-	{ {   50, 1647 }, { CALC_VORTEX ( -4), CALC_VORTEX ( -4) }, NULL },
-	{ { 6117, 4131 }, { CALC_VORTEX (-12), CALC_VORTEX ( -2) }, NULL },
-	{ { 5658, 9712 }, { CALC_VORTEX (-26), CALC_VORTEX (  2) }, NULL },
-	{ { 2302, 3988 }, { CALC_VORTEX (-17), CALC_VORTEX (  7) }, NULL },
-	{ {  112, 9409 }, { CALC_VORTEX ( 10), CALC_VORTEX (  7) }, NULL },
-	{ { 7752, 8906 }, { CALC_VORTEX ( 15), CALC_VORTEX ( 14) }, NULL },
-	{ {  368, 6332 }, { CALC_VORTEX ( 22), CALC_VORTEX ( 16) }, NULL },
-	{ { 9735, 3153 }, { CALC_VORTEX ( -6), CALC_VORTEX ( 19) }, NULL },
-	{ { 5850, 6213 }, { CALC_VORTEX ( 10), CALC_VORTEX ( 20) }, NULL },
-	{ {    0,    0 }, { ARILOU_HOME_X,     ARILOU_HOME_Y     }, NULL }
-};
+static PORTAL_LOCATION portalmap_array[NUM_HYPER_VORTICES + 1] =
+	{
+			{ { 4091, 7748 }, { CALC_VORTEX (-12), CALC_VORTEX (-21) }, NULL },
+			{ { 3184, 4906 }, { CALC_VORTEX (  1), CALC_VORTEX (-20) }, NULL },
+			{ { 9211, 6104 }, { CALC_VORTEX (-16), CALC_VORTEX (-18) }, NULL },
+			{ { 5673, 1207 }, { CALC_VORTEX (  8), CALC_VORTEX (-17) }, NULL },
+			{ { 1910,  926 }, { CALC_VORTEX (  3), CALC_VORTEX (-13) }, NULL },
+			{ { 8607,  151 }, { CALC_VORTEX (-21), CALC_VORTEX ( -4) }, NULL },
+			{ {   50, 1647 }, { CALC_VORTEX ( -4), CALC_VORTEX ( -4) }, NULL },
+			{ { 6117, 4131 }, { CALC_VORTEX (-12), CALC_VORTEX ( -2) }, NULL },
+			{ { 5658, 9712 }, { CALC_VORTEX (-26), CALC_VORTEX (  2) }, NULL },
+			{ { 2302, 3988 }, { CALC_VORTEX (-17), CALC_VORTEX (  7) }, NULL },
+			{ {  112, 9409 }, { CALC_VORTEX ( 10), CALC_VORTEX (  7) }, NULL },
+			{ { 7752, 8906 }, { CALC_VORTEX ( 15), CALC_VORTEX ( 14) }, NULL },
+			{ {  368, 6332 }, { CALC_VORTEX ( 22), CALC_VORTEX ( 16) }, NULL },
+			{ { 9735, 3153 }, { CALC_VORTEX ( -6), CALC_VORTEX ( 19) }, NULL },
+			{ { 5850, 6213 }, { CALC_VORTEX ( 10), CALC_VORTEX ( 20) }, NULL },
+			{ {    0,    0 }, { ARILOU_HOME_X,     ARILOU_HOME_Y     }, NULL }
+	};
 
 // Reset the given starmap to the default static starmap array
 void
@@ -257,7 +258,7 @@ PlotMinSet (PLOT_LOCATION *plot, COUNT pi, COUNT pj, DWORD v)
 }
 
 // This is purely for debugging purposes - print out the plot name by ID
-void
+static void
 print_plot_id (COUNT plot_id)
 {
 	static const char *const plot_name[] = {
@@ -372,11 +373,10 @@ SetPlotLength (PLOT_LOCATION *plot, COUNT plotA, COUNT plotB,
 	PLOT_WEIGHT (plot, plotB) += min + MAX_PLOT - max;
 }
 
-// Internal. (although it could be shared)
 // If the min/max plot lengths are set and valid, gives relative weight of
 // this plot pair, otherwise 0.  The relative weight is the min distance
 // plus the (MAX_PLOT - the max distance) of each plot thread connected.
-DWORD
+static DWORD
 ConnectedPlot (PLOT_LOCATION *plot, COUNT plotA, COUNT plotB)
 {
 	DWORD pmin, pmax, wmin, wmax;
@@ -786,7 +786,7 @@ InitMelnormeRainbow (PLOT_LOCATION *plotmap)
 // go past validation check but eventually if the star is in a bad spot,
 // it will be replaced.  Although it may also impose irrelevant restrictions
 // in the interim.  Do need to worry about undefined plot {~0,~0}.
-BOOLEAN
+static BOOLEAN
 CheckValid (PLOT_LOCATION *plot, COUNT plot_id)
 {
 	COUNT i;
@@ -1871,14 +1871,14 @@ PlotIdStrToIndex (const char *plotIdStr)
 // the fraction at the end.
 // (COUNT) sqrt (rand_val) gives a value 0..255 which leans heavy towards 255
 // so subtract from 255 to receive a weighted towards zero jitter.
-COUNT
+static COUNT
 Jitter (COUNT str, UWORD rand_val)
 {
 	return (str * (SPHERE_RADIUS_INCREMENT / 2) *
 			(255 - (COUNT) sqrt (rand_val)) / 256) * 2 / 3;
 }
 
-void
+static void
 JitDebug (FLEET_INFO *FleetPtr, UWORD rand_val_x, UWORD rand_val_y)
 {
 	static const char * const fleet_name[] =
@@ -1910,7 +1910,7 @@ JitDebug (FLEET_INFO *FleetPtr, UWORD rand_val_x, UWORD rand_val_y)
 
 // Provide the default fleet movement or war era position for the
 // given fleet and plot ID being visited
-POINT
+static POINT
 DefaultFleetLocation (SPECIES_ID SpeciesID, COUNT visit)
 {
 	POINT war_loc[] = { WAR_ERA_LOCATIONS };
@@ -1994,7 +1994,7 @@ WarEraStrength (SPECIES_ID SpeciesID)
 }
 
 // Provide the homeworld plot ID for the given species ID (from fleet).
-COUNT
+static COUNT
 Homeworld (SPECIES_ID SpeciesID)
 {
 	switch (SpeciesID)
@@ -2054,7 +2054,205 @@ Homeworld (SPECIES_ID SpeciesID)
 					"(Fleet ID) called with bad fleet ID", SpeciesID);
 			return NUM_PLOTS;
 	}
+}
 
+// For debugging purposes, generate a bunch of seeds and then
+// calculate how many fall into each time category.
+static void
+SeedDEBUG ()
+{
+#define SAMPLE_SIZE 1000
+#define START 123000
+	SDWORD save = optCustomSeed;
+	//COUNT histogram[100] = {[0 ... 99] = 0};
+	COUNT histogram[100] = { 0 };
+	COUNT decisec;
+	clock_t start_clock;
+	BOOLEAN myRNG = false;
+	for (decisec = 0; decisec < 100; decisec++)
+		histogram[decisec] = 0;
+
+	if (!StarGenRNG)
+	{
+		fprintf (stderr, "****Seed Debug Creating a STAR GEN RNG****\n");
+		StarGenRNG = RandomContext_New ();
+		myRNG = true;
+	}
+	RandomContext_SeedRandom (StarGenRNG, 123456);
+	for (optCustomSeed = START; optCustomSeed < (START + SAMPLE_SIZE);
+		optCustomSeed++)
+	{
+		start_clock = clock ();
+		fprintf (stderr, "\n\n\nStarting seed %d... ", optCustomSeed);
+		InitPlot (plot_map);
+		fprintf (stderr, "seeding stars %d... ", optCustomSeed);
+		SeedStarmap (star_array);
+		fprintf (stderr, "seeding plots %d... ", optCustomSeed);
+		if (SeedPlot (plot_map, star_array) < NUM_PLOTS)
+		{
+			fprintf (stderr, "Failed to seed %d. ", optCustomSeed);
+			decisec = 98;
+		}
+		else
+			decisec = (double)(clock () - start_clock) / 100000;
+		fprintf (stderr, "Complete %6.6f seconds.\n",
+			(double)(clock () - start_clock) / 1000000);
+		if (decisec > 99)
+			decisec = 99;
+		histogram[decisec]++;
+	}
+	for (decisec = 0; decisec < 100; decisec++)
+	{
+		if (decisec % 10 == 0) fprintf (stderr, "\n");
+		fprintf (stderr, "%3d ", histogram[decisec]);
+	}
+	optCustomSeed = save;
+	if (StarGenRNG && myRNG)
+	{
+		RandomContext_Delete (StarGenRNG);
+		StarGenRNG = NULL;
+	}
+}
+
+// Initialize the plot map, star array, and quasi portal map.
+// This is called during either new or load, whether or not the new game is
+// a seeded game as we will need to reset global variables regardless.
+//
+// Assumes the space for global arrays already allocated for:
+// star_array - a copy of the starmap (starmap_array)
+// plot_map - a plot array
+// portal_map - a quasispace portal array
+BOOLEAN
+InitStarseed (BOOLEAN newgame)
+{
+	COUNT i;
+
+#ifdef DEBUG_STARSEED_TRACE_V
+	SeedDEBUG ();
+	fprintf (stderr, "CurrentActivity %d\n", GLOBAL (CurrentActivity));
+#endif
+
+	DefaultStarmap (star_array);
+
+	if (!StarSeed)
+	{
+		// Here we will split off, provide default plotmap, return
+		// This makes it easier to integrate seemlessly old vs new
+		DefaultPlot (plot_map, star_array);
+		DefaultQuasispace (portal_map);
+
+		// Done with StarGenRNG for now; will create later if moving fleets
+		if (StarGenRNG)
+			RandomContext_Delete (StarGenRNG);
+
+		StarGenRNG = NULL;
+
+		return TRUE;
+	}
+
+	if (!StarGenRNG)
+	{
+		StarGenRNG = RandomContext_New ();
+		RandomContext_SeedRandom (StarGenRNG, optCustomSeed);
+	}
+
+	if (optSeedType == OPTVAL_MRQ)
+	{
+		DefaultPlot (plot_map, star_array);
+		InitMelnormeRainbow (plot_map);
+	}
+	else // optSeedType == OPTVAL_STAR
+	{
+		InitPlot (plot_map);
+	}
+
+	SeedStarmap (star_array);
+
+	if (GLOBAL (CurrentActivity) || !newgame)
+	{
+		if (SeedPlot (plot_map, star_array) != NUM_PLOTS)
+		{
+			log_add (log_Debug, "Seed Plot Failed.");
+
+			if (StarGenRNG)
+				RandomContext_Delete (StarGenRNG);
+
+			StarGenRNG = NULL;
+
+			return FALSE;
+		}
+
+		if (!SeedQuasispace (portal_map, plot_map, star_array))
+		{
+			log_add (log_Debug, "Seed Quasisapce Failed.");
+
+			if (StarGenRNG)
+				RandomContext_Delete (StarGenRNG);
+
+			StarGenRNG = NULL;
+
+			return FALSE;
+		}
+	}
+	else
+	{
+		i = 0;
+
+		// if it fails to seed the plot we need to roll the starmap too
+		// otherwise load game will not be correct, it will have other
+		// seed's stars and this seed's plot.  Boo.
+		while (SeedPlot (plot_map, star_array) != NUM_PLOTS && i < 100)
+		{
+			log_add (log_Debug, "Seed %d failed (%d).", optCustomSeed++, ++i);
+			SeedStarmap (star_array);
+		}
+
+		if (i >= 100)
+		{
+			log_add (log_Debug, "Seed Plot Failed.");
+
+			if (StarGenRNG)
+				RandomContext_Delete (StarGenRNG);
+
+			StarGenRNG = NULL;
+
+			return FALSE;
+		}
+
+		if (!SeedQuasispace (portal_map, plot_map, star_array))
+		{
+			log_add (log_Debug, "Seed Quasisapce Failed.");
+
+			if (StarGenRNG)
+				RandomContext_Delete (StarGenRNG);
+
+			StarGenRNG = NULL;
+
+			return FALSE;
+		}
+	}
+
+#ifdef NEVER
+	if (OOPS_ALL > 0)
+	{
+		for (i = 0; i < NUM_SOLAR_SYSTEMS; i++)
+		{
+			if (!star_array[i].Index)
+				star_array[i].Index = OOPS_ALL;
+		}
+	}
+#endif
+
+	// In case the seed changed above, reset SIS
+	GLOBAL_SIS (Seed) = optCustomSeed;
+
+	// Done with StarGenRNG for now; will create later if moving fleets
+	if (StarGenRNG)
+		RandomContext_Delete (StarGenRNG);
+
+	StarGenRNG = NULL;
+
+	return (TRUE);
 }
 
 // SeedFleet is called during initial setup of a map.  Sets the fleet
@@ -2536,204 +2734,128 @@ SeedFleetLocation (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap, COUNT visit)
 	return (location);
 }
 
+static SPECIES_ID ship[] =
+	{
+			CHMMR_ID, ORZ_ID, UTWIG_ID, YEHAT_ID,                  // Capital
+			MYCON_ID, UR_QUAN_ID, KOHR_AH_ID, CHENJESU_ID,         // Capital
+			ARILOU_ID, PKUNK_ID, SPATHI_ID, SUPOX_ID, MELNORME_ID, // Escort
+			DRUUGE_ID, SLYLANDRO_ID, ANDROSYNTH_ID, MMRNMHRM_ID,   // Escort
+			EARTHLING_ID, SHOFIXTI_ID, THRADDASH_ID, VUX_ID,       // Scout
+			ILWRATH_ID, UMGAH_ID, ZOQFOTPIK_ID, SYREEN_ID          // Scout
+	};
 
-// For debugging purposes, generate a bunch of seeds and then
-// calculate how many fall into each time category.
-static void
-SeedDEBUG ()
+static SPECIES_ID *capital = ship;
+#define NUM_CAPITALS 8
+static SPECIES_ID *escort = &(ship[NUM_CAPITALS]);
+#define NUM_ESCORTS 9
+static SPECIES_ID *scout = &(ship[NUM_CAPITALS + NUM_ESCORTS]);
+#define NUM_SCOUTS 8
+#define NUM_SHIPS (NUM_CAPITALS + NUM_ESCORTS + NUM_SCOUTS)
+
+// Returns the array index in ship array for a specific SpeciesID.
+static inline COUNT ShipIndex (SPECIES_ID SpeciesID)
 {
-#define SAMPLE_SIZE 1000
-#define START 123000
-	SDWORD save = optCustomSeed;
-	//COUNT histogram[100] = {[0 ... 99] = 0};
-	COUNT histogram[100] = { 0 };
-	COUNT decisec;
-	clock_t start_clock;
-	BOOLEAN myRNG = false;
-	for (decisec = 0; decisec < 100; decisec++)
-		histogram[decisec] = 0;
-
-	if (!StarGenRNG)
-	{
-		fprintf (stderr, "****Seed Debug Creating a STAR GEN RNG****\n");
-		StarGenRNG = RandomContext_New ();
-		myRNG = true;
-	}
-	RandomContext_SeedRandom (StarGenRNG, 123456);
-	for (optCustomSeed = START; optCustomSeed < (START + SAMPLE_SIZE);
-		optCustomSeed++)
-	{
-		start_clock = clock ();
-		fprintf (stderr, "\n\n\nStarting seed %d... ", optCustomSeed);
-		InitPlot (plot_map);
-		fprintf (stderr, "seeding stars %d... ", optCustomSeed);
-		SeedStarmap (star_array);
-		fprintf (stderr, "seeding plots %d... ", optCustomSeed);
-		if (SeedPlot (plot_map, star_array) < NUM_PLOTS)
-		{
-			fprintf (stderr, "Failed to seed %d. ", optCustomSeed);
-			decisec = 98;
-		}
-		else
-			decisec = (double)(clock () - start_clock) / 100000;
-		fprintf (stderr, "Complete %6.6f seconds.\n",
-			(double)(clock () - start_clock) / 1000000);
-		if (decisec > 99)
-			decisec = 99;
-		histogram[decisec]++;
-	}
-	for (decisec = 0; decisec < 100; decisec++)
-	{
-		if (decisec % 10 == 0) fprintf (stderr, "\n");
-		fprintf (stderr, "%3d ", histogram[decisec]);
-	}
-	optCustomSeed = save;
-	if (StarGenRNG && myRNG)
-	{
-		RandomContext_Delete (StarGenRNG);
-		StarGenRNG = NULL;
-	}
+	for (COUNT x = 0; x < NUM_SHIPS; x++)
+		if (SpeciesID == ship[x])
+			return x;
+	return (NUM_SHIPS);
 }
 
-// Initialize the plot map, star array, and quasi portal map.
-// This is called during either new or load, whether or not the new game is
-// a seeded game as we will need to reset global variables regardless.
-//
-// Assumes the space for global arrays already allocated for:
-// star_array - a copy of the starmap (starmap_array)
-// plot_map - a plot array
-// portal_map - a quasispace portal array
-BOOLEAN
-InitStarseed (BOOLEAN newgame)
+// Creates a ship map based on seed. We need up to two maps loaded
+// at once to be able to handle the load/save game preview window.
+static inline void SeedShipMap (SPECIES_ID *map, int seed)
 {
-	COUNT i;
+	RandomContext *ShipGenRNG = RandomContext_New ();
+	UWORD rand_val;
+	SPECIES_ID *cMap = map;
+	SPECIES_ID *eMap = &(map[NUM_CAPITALS]);
+	SPECIES_ID *sMap = &(map[NUM_CAPITALS + NUM_ESCORTS]);
+	COUNT x = 0;
+	int saveSeedType = optSeedType;
+	// Planet generation uses a different seeding math
+	if (optSeedType == OPTVAL_PLANET)
+		optSeedType = OPTVAL_MRQ;
+	RandomContext_SeedRandom (ShipGenRNG, seed);
+	for (x = 0; x < NUM_SHIPS; x++)
+		map[x] = NUM_SPECIES_ID;
+	for (x = 0; x < NUM_CAPITALS; x++)
+	{
+		rand_val = RandomContext_Random (ShipGenRNG) % NUM_CAPITALS;
+		while (cMap[rand_val] != NUM_SPECIES_ID)
+			rand_val = (rand_val + 1) % NUM_CAPITALS;
+		cMap[rand_val] = capital[x];
+	}
+	for (x = 0; x < NUM_ESCORTS; x++)
+	{
+		rand_val = RandomContext_Random (ShipGenRNG) % NUM_ESCORTS;
+		while (eMap[rand_val] != NUM_SPECIES_ID)
+			rand_val = (rand_val + 1) % NUM_ESCORTS;
+		eMap[rand_val] = escort[x];
+	}
+	for (x = 0; x < NUM_SCOUTS; x++)
+	{
+		rand_val = RandomContext_Random (ShipGenRNG) % NUM_SCOUTS;
+		while (sMap[rand_val] != NUM_SPECIES_ID)
+			rand_val = (rand_val + 1) % NUM_SCOUTS;
+		sMap[rand_val] = scout[x];
+	}
+	if (ShipGenRNG)
+	{
+		RandomContext_Delete (ShipGenRNG);
+		ShipGenRNG = NULL;
+	}
+	optSeedType = saveSeedType;
+}
 
-#ifdef DEBUG_STARSEED_TRACE_V
-	SeedDEBUG ();
-	fprintf (stderr, "CurrentActivity %d\n", GLOBAL (CurrentActivity));
+void
+SwapStrings (STRING a, STRING b, COUNT ia, COUNT ib)
+{
+	UNICODE *swap = GetStringAddress (SetAbsStringTableIndex (b, ib));
+	(SetAbsStringTableIndex (b, ib))->data =
+			(SetAbsStringTableIndex (a, ia))->data;
+	(SetAbsStringTableIndex (a, ia))->data = swap;
+}
+
+// Uses a ship map to map species ID to another species ID.
+// When in load window, it uses two ship maps to fake a valid response.
+SPECIES_ID
+SeedShip (SPECIES_ID SpeciesID, BOOLEAN loadWindow)
+{
+	static int seedStamp = -1;
+	static int sisStamp = -1;
+	static SPECIES_ID shipMap[NUM_SHIPS];
+	static SPECIES_ID shipWindowMap[NUM_SHIPS];
+	SPECIES_ID target;
+	COUNT index = NUM_SHIPS;
+
+#ifdef DEBUG_SHIPSEED
+	if (loadWindow)
+		fprintf (stderr, "Calling SeedShip (load window) species %d, "
+			"Seed %d, ShipSeed %s, SIS (Seed) %d, SIS (ShipSeed) %d\n",
+			SpeciesID, optCustomSeed, optShipSeed ? "on" : "off",
+			GLOBAL_SIS (Seed), GLOBAL_SIS (ShipSeed));
 #endif
+	if (seedStamp != optCustomSeed)
+		SeedShipMap (shipMap, seedStamp = optCustomSeed);
+	if (sisStamp != GLOBAL_SIS (Seed) && loadWindow)
+		SeedShipMap (shipWindowMap, sisStamp = GLOBAL_SIS (Seed));
 
-	DefaultStarmap (star_array);
-
-	if (!StarSeed)
+	target = SpeciesID;
+	if ((index = ShipIndex (SpeciesID)) < NUM_SHIPS)
 	{
-		// Here we will split off, provide default plotmap, return
-		// This makes it easier to integrate seemlessly old vs new
-		DefaultPlot (plot_map, star_array);
-		DefaultQuasispace (portal_map);
-
-		// Done with StarGenRNG for now; will create later if moving fleets
-		if (StarGenRNG)
-			RandomContext_Delete (StarGenRNG);
-
-		StarGenRNG = NULL;
-
-		return TRUE;
+		if (!loadWindow && optShipSeed)
+			return shipMap[index];
+		if (GLOBAL_SIS (ShipSeed) != 0)
+			target = shipWindowMap[index];
+		if (!optShipSeed)
+			return target;
+		for (index = 0; index < NUM_SHIPS; index++)
+			if (shipMap[index] == target)
+				break;
+		if (index < NUM_SHIPS)
+			return (ship[index]);
 	}
-
-	if (!StarGenRNG)
-	{
-		StarGenRNG = RandomContext_New ();
-		RandomContext_SeedRandom (StarGenRNG, optCustomSeed);
-	}
-
-	if (optSeedType == OPTVAL_MRQ)
-	{
-		DefaultPlot (plot_map, star_array);
-		InitMelnormeRainbow (plot_map);
-	}
-	else // optSeedType == OPTVAL_STAR
-	{
-		InitPlot (plot_map);
-	}
-
-	SeedStarmap (star_array);
-
-	if (GLOBAL (CurrentActivity) || !newgame)
-	{
-		if (SeedPlot (plot_map, star_array) != NUM_PLOTS)
-		{
-			log_add (log_Debug, "Seed Plot Failed.");
-
-			if (StarGenRNG)
-				RandomContext_Delete (StarGenRNG);
-
-			StarGenRNG = NULL;
-
-			return FALSE;
-		}
-
-		if (!SeedQuasispace (portal_map, plot_map, star_array))
-		{
-			log_add (log_Debug, "Seed Quasisapce Failed.");
-
-			if (StarGenRNG)
-				RandomContext_Delete (StarGenRNG);
-
-			StarGenRNG = NULL;
-
-			return FALSE;
-		}
-	}
-	else
-	{
-		i = 0;
-
-		// if it fails to seed the plot we need to roll the starmap too
-		// otherwise load game will not be correct, it will have other
-		// seed's stars and this seed's plot.  Boo.
-		while (SeedPlot (plot_map, star_array) != NUM_PLOTS && i < 100)
-		{
-			log_add (log_Debug, "Seed %d failed (%d).", optCustomSeed++, ++i);
-			SeedStarmap (star_array);
-		}
-
-		if (i >= 100)
-		{
-			log_add (log_Debug, "Seed Plot Failed.");
-
-			if (StarGenRNG)
-				RandomContext_Delete (StarGenRNG);
-
-			StarGenRNG = NULL;
-
-			return FALSE;
-		}
-
-		if (!SeedQuasispace (portal_map, plot_map, star_array))
-		{
-			log_add (log_Debug, "Seed Quasisapce Failed.");
-
-			if (StarGenRNG)
-				RandomContext_Delete (StarGenRNG);
-
-			StarGenRNG = NULL;
-
-			return FALSE;
-		}
-	}
-
-#ifdef NEVER
-	if (OOPS_ALL > 0)
-	{
-		for (i = 0; i < NUM_SOLAR_SYSTEMS; i++)
-		{
-			if (!star_array[i].Index)
-				star_array[i].Index = OOPS_ALL;
-		}
-	}
-#endif
-
-	// In case the seed changed above, reset SIS
-	GLOBAL_SIS (Seed) = optCustomSeed;
-
-	// Done with StarGenRNG for now; will create later if moving fleets
-	if (StarGenRNG)
-		RandomContext_Delete (StarGenRNG);
-
-	StarGenRNG = NULL;
-
-	return (TRUE);
+	return target;
 }
 
 #ifdef NEVER

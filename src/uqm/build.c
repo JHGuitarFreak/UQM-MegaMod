@@ -101,6 +101,14 @@ GetFleetFromSpecies (SPECIES_ID id)
 	return hFleet;
 }
 
+static BOOLEAN
+WithinLoadWindow (void)
+{
+	return ((optShipSeed && GLOBAL_SIS (ShipSeed) == 0) ||
+			(!optShipSeed && GLOBAL_SIS (ShipSeed) != 0) ||
+			(optCustomSeed != GLOBAL_SIS (Seed)));
+}
+
 // Returns the handle for the first fleet that normally builds the ships
 // the fleet in Index builds after seeding.
 // e.g. if Index is a fleet building Cruisers, returns the Earthling fleet.
@@ -113,9 +121,6 @@ GetSeededFleetFromIndex (COUNT Index)
 	FLEET_INFO *TemplatePtr = NULL;
 	HFLEETINFO hFleet;
 	SPECIES_ID ship;
-	BOOLEAN loadWindow = ((optShipSeed && GLOBAL_SIS (ShipSeed) == 0) ||
-			(!optShipSeed && GLOBAL_SIS (ShipSeed) != 0) ||
-			(optCustomSeed != GLOBAL_SIS (Seed)));
 
 	hFleet = GetStarShipFromIndex (&GLOBAL (avail_race_q), Index);
 	if (!hFleet)
@@ -123,7 +128,7 @@ GetSeededFleetFromIndex (COUNT Index)
 	TemplatePtr = LockFleetInfo (&GLOBAL (avail_race_q), hFleet);
 	if (!TemplatePtr)
 		return NULL;
-	ship = SeedShip (TemplatePtr->SpeciesID, loadWindow);
+	ship = SeedShip (TemplatePtr->SpeciesID, WithinLoadWindow ());
 	UnlockFleetInfo (&GLOBAL (avail_race_q), hFleet);
 	hFleet = GetFleetFromSpecies (ship);
 	return hFleet;
@@ -764,9 +769,8 @@ CloneShipFragment (RACE_ID shipIndex, QUEUE *pDstQueue, COUNT crew_level)
 
 	// If options mismatch with SIS, it means we're in a load window.
 	// In that case we want to find the correct fleet ID for that ship.
-	if ((optShipSeed && GLOBAL_SIS (ShipSeed) == 0)
-			|| (!optShipSeed && GLOBAL_SIS (ShipSeed) != 0)
-			|| (optCustomSeed != GLOBAL_SIS (Seed)))
+
+	if (WithinLoadWindow ())
 		hFleet = GetSeededFleetFromIndex (shipIndex);
 	else
 		hFleet = GetStarShipFromIndex (&GLOBAL (avail_race_q), shipIndex);

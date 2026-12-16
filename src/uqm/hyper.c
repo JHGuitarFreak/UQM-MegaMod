@@ -109,6 +109,7 @@ RaceHyperSpeed (RACE_ID Index)
 	}
 	return speedMap[Index];
 }
+
 /*
  * draws the melee icon for the battle group inside the black holes,
  * so you can see who's chasing you.

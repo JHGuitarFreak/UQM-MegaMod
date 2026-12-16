@@ -126,6 +126,8 @@ extern SPECIES_ID SeedShip (SPECIES_ID SpeciesID, BOOLEAN loadWindow);
 
 extern BOOLEAN InitStarseed (BOOLEAN newgame);
 
+extern void SwapStrings (STRING a, STRING b, COUNT ia, COUNT ib);
+
 #if defined(__cplusplus)
 }
 #endif
