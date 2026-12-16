@@ -36,6 +36,7 @@
 #include "uqm/oscill.h"
 #include "uqm/controls.h"
 #include "uqm/races.h"
+#include "uqm/starseed.h"
 
 
 static const NUMBER_SPEECH_DESC melnorme_numbers_english;

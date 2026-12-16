@@ -22,7 +22,6 @@
  * in Lua code.
  */
 
-//#define DEBUG_STARSEED
 #include <stdlib.h>
 
 #define LUAUQM_INTERNAL
@@ -32,12 +31,13 @@
 
 #include "uqm/lua/luacomm.h"
 #include "uqm/commglue.h"
-#include "uqm/battle.h"
-		// For instantVictory
+#include "uqm/battle.h" // For instantVictory
 #include "uqm/comm.h"
 #include "uqm/starmap.h" // for plot map, etc.
 #include "uqm/gamestr.h" // for GAME_STRING
-#include <ctype.h>		 // for islower, isupper, toupper
+#include "uqm/starseed.h"
+
+#include <ctype.h> // for islower, isupper, toupper
 
 
 extern COUNT RoboTrack[];

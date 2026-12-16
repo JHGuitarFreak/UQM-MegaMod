@@ -34,6 +34,7 @@
 #include "comm.h"
 // JSD added to reference plot_map for SOL.
 #include "starmap.h"
+#include "uqm/starseed.h"
 
 void
 DrawStarConBox (RECT *pRect, SIZE BorderWidth, Color TopLeftColor,

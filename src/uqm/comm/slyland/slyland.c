@@ -25,6 +25,7 @@
 #include "uqm/battle.h"
 #include "uqm/setup.h"
 #include "uqm/starmap.h"
+#include "uqm/starseed.h"
 
 
 static const NUMBER_SPEECH_DESC probe_numbers_english;

@@ -1040,8 +1040,10 @@ LoadGame (COUNT which_game, SUMMARY_DESC *SummPtr, uio_Stream *in_fp, BOOLEAN tr
 
 	// Reset Debug Key
 	DebugKeyPressed = FALSE;
+
 	// Set the SeedType flag and then start Starseed
 	optSeedType = GET_GAME_STATE (SEED_TYPE);
+
 	// Assuming load from older version, optSeedType should be 0 (none)
 	// If the seed is also 0 it's a really old save file and prime seed
 	// Otherwise if the seed isn't prime, optSeedType goes to 1 (planet)
@@ -1049,6 +1051,7 @@ LoadGame (COUNT which_game, SUMMARY_DESC *SummPtr, uio_Stream *in_fp, BOOLEAN tr
 		GLOBAL_SIS (Seed) = optCustomSeed = PrimeA;
 	else if (optSeedType == OPTVAL_PRIME && optCustomSeed != PrimeA)
 		SET_GAME_STATE (SEED_TYPE, optSeedType = OPTVAL_PLANET);
+
 #ifdef DEBUG_STARSEED
 	fprintf (stderr, "Loading game with seed type %d, %s\n",
 			optSeedType,
@@ -1057,6 +1060,7 @@ LoadGame (COUNT which_game, SUMMARY_DESC *SummPtr, uio_Stream *in_fp, BOOLEAN tr
 			(optSeedType == 2) ? "MRQ (Melnorme, Rainbow, and Quasispace)" :
 			(optSeedType == 3) ? "Seed Plot (Starseed)" : "UNKNOWN");
 #endif
+
 	// During load game we do not want to bail on a bad seed (the argument).
 	// If it fails to load the seed, it will return false.  Also, we need to
 	// call this on all load games to reset the starmap as needed to the

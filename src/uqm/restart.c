@@ -960,6 +960,8 @@ StartGame (void)
 			optSeedType, optCustomSeed, optShipSeed ? "on" : "off");
 #endif
 	{
+		COUNT i;
+
 		extern const BYTE element_array[];
 		extern const PlanetFrame planet_array[];
 		extern POINT constell_array[];
@@ -976,16 +978,18 @@ StartGame (void)
 		// While the starseed init code should always force a
 		// reset of the starmap_array, we will do it here because
 		// paranoia is its own reward.
-		COUNT i;
 #ifdef DEBUG_STARSEED
 		fprintf(stderr, "Initializing star_array, just in case...\n");
 #endif
+
 		for (i = 0; i < NUM_SOLAR_SYSTEMS + 1 + NUM_HYPER_VORTICES + 1 + 1; i++)
 			star_array[i] = starmap_array[i];
+
 		Elements = element_array;
 		PlanData = planet_array;
 		constel_array = constell_array;
 	}
+
 	PlayerControl[0] = HUMAN_CONTROL | STANDARD_RATING;
 	PlayerControl[1] = COMPUTER_CONTROL | AWESOME_RATING;
 

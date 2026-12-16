@@ -30,6 +30,7 @@
 			// For MIN_MOON_RADIUS
 // JSD it needs starmap.h to find SOL
 #include "../../starmap.h"
+#include "uqm/starseed.h"
 
 
 static LOCDATA chmmr_desc =

@@ -1114,7 +1114,6 @@ extern void FreeSC2Data (void);
 extern BOOLEAN LoadSC2Data (void);
 
 extern void InitGlobData (void);
-extern BOOLEAN InitStarseed (BOOLEAN newgame);
 
 BOOLEAN inFullGame (void);
 BOOLEAN inSuperMelee (void);
