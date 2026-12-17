@@ -267,50 +267,17 @@ enum {
 	CHOICE_SCATTERCARGO,
 	CHOICE_LANDERUPGMASK,
 	CHOICE_FLEETPOINT,
-	CHOICE_DEVSPAWNER,
-	CHOICE_DEVPET,
-	CHOICE_DEVBOMB,
-	CHOICE_DEVSUN,
-	CHOICE_DEVSPHERE,
-	CHOICE_DEVHELIX,
-	CHOICE_DEVSPINDLE,
-	CHOICE_DEVULTRON0,
-	CHOICE_DEVULTRON1,
-	CHOICE_DEVULTRON2,
-	CHOICE_DEVULTRON3,
-	CHOICE_DEVMAIDENS,
-	CHOICE_DEVCASTER0,
-	CHOICE_DEVCASTER1,
-	CHOICE_DEVSHIELD,
-	CHOICE_DEVEGGCS0,
-	CHOICE_DEVEGGCS1,
-	CHOICE_DEVEGGCS2,
-	CHOICE_DEVSHUTTLE,
-	CHOICE_DEVBEAST,
-	CHOICE_DEVSLYCODE,
-	CHOICE_DEVWARPPOD,
-	CHOICE_DEVTRIDENT,
-	CHOICE_DEVROD,
-	CHOICE_DEVLUNBASE,
-	CHOICE_UPGLANDERSPD,
-	CHOICE_UPGLANDERCRG,
-	CHOICE_UPGLANDERFRE,
-	CHOICE_UPGLANDERBSH,
-	CHOICE_UPGLANDERQSH,
-	CHOICE_UPGLANDERLSH,
-	CHOICE_UPGLANDERHSH,
-	CHOICE_MODPOINTDEF,
-	CHOICE_MODFUSBLAST,
-	CHOICE_MODFUELTANK,
-	CHOICE_MODTRACKING,
-	CHOICE_MODHELLBORE,
-	CHOICE_MODFURNACE,
 	CHOICE_SHIPSEED,
 	CHOICE_SHIPSTORE,
 	CHOICE_CAPTNAMES,
 	CHOICE_DOSMENUS,
 	CHOICE_HSCOLOR,
 	CHOICE_DIRJOYP2,
+	CHOICE_MOUSEINPUT,
+	CHOICE_BATMOUSE,
+	CHOICE_SCRSHOTS,
+	CHOICE_HIVISORBITS,
+	CHOICE_HIVISPLANETS,
 
 	CHOICE_COUNT
 };
@@ -327,10 +294,9 @@ enum {
 	MENU_MUSIC,
 	MENU_VISUAL,
 	MENU_QOL,
-	MENU_DEVICES,
-	MENU_UPGRADES,
 	MENU_EDITMENUKEYS,
 	MENU_DEADZONES,
+	MENU_ACCESSIBILITY,
 	
 	MENU_COUNT
 };
@@ -363,14 +329,12 @@ enum {
 	BTN_MUSMENU,
 	BTN_VISMENU,
 	BTN_QOLMENU,
-	BTN_DEVMENU,
-	BTN_UPGMENU,
-	BTN_CHTPREV,
 	BTN_EDITMENUKEYS,
 	BTN_SAVEMENUBINDS,
 	BTN_CANCELMENUBINDS,
 	BTN_LOADDEFMENUBINDS,
 	BTN_EDIT_DEADZONES,
+	BTN_ACCESSIBILITY_MENU,
 
 	BUTTON_COUNT
 };
@@ -438,9 +402,15 @@ enum
 	MENUCONTROL_SCREENSHOT,
 	MENUCONTROL_QUICKSAVE,
 	MENUCONTROL_QUICKLOAD,
+	MENUCONTROL_IMGUI,
 	MENUCONTROL_DEBUG2,
 	MENUCONTROL_DEBUG3,
 	MENUCONTROL_DEBUG4,
+	MENUCONTROL_MOUSELEFT,
+	MENUCONTROL_MOUSERIGHT,
+	MENUCONTROL_MOUSEMIDDLE,
+	MENUCONTROL_MWHEELUP,
+	MENUCONTROL_MWHEELDOWN,
 
 	MENUCONTROL_COUNT
 };
@@ -471,10 +441,9 @@ typedef struct globalopts_struct {
 	OPT_SEED seedType;
 	OPT_SPHERECOLORS sphereColors;
 	OPT_SPACEMUSIC spaceMusic;
-	OPT_ADD_REMOVE deviceArray[28], upgradeArray[NUM_UPGRADES];
 	OPT_DIRECTJOY dirJoy[2];
 	OPT_ENABLABLE fullscreen, subtitles, scanlines, fps, stereo, music3do,
-			musicremix, speech, keepaspect, cheatMode, mainMenuMusic,
+			musicremix, speech, cheatMode, mainMenuMusic,
 			nebulae, orbitingPlanets, texturedPlanets, godMode, bubbleWarp,
 			unlockShips, headStart, autoButtons, infiniteRU, skipIntro,
 			infiniteFuel, partialPickup, submenu, infiniteCredits,
@@ -484,14 +453,15 @@ typedef struct globalopts_struct {
 			noHQEncounters, deCleansing, meleeObstacles, showVisitedStars,
 			unscaledStarSystem, slaughterMode, advancedAutoPilot,
 			meleeToolTips, scatterElements, showUpgrades, fleetPointSys,
-			shipSeed, shipStore, captainNames, dosMenus;
+			shipSeed, shipStore, captainNames, dosMenus, battleMouse,
+			highVisOrbits, highVisPlanets;
 	OPT_CONSOLETYPE menu, text, scroll, intro, shield, scrTrans,
 			landerHold, tintPlanSphere, planetStyle, scanStyle,
 			scopeStyle, flagshipColor, hyperSpaceColor;
 	CONTROL_TEMPLATE player1, player2;
-	int speechvol, musicvol, sfxvol, nebulaevol, cscan;
+	int speechvol, musicvol, sfxvol, nebulaevol, cscan, keepaspect;
 	int gamma, starBackground, deadZoneLeftStick[2], deadZoneRightStick[2],
-		landerView;
+			mouseInput, screenShots;
 } GLOBALOPTS;
 
 void SetupMenu (void);

@@ -34,11 +34,42 @@
 #include "libs/log.h"
 #include "libs/misc.h"
 #include "master.h"
+#include "imgui/uqm_imgui.h"
 
 //#define DEBUG_LOAD
 
 ACTIVITY NextActivity;
 BYTE IndependantResFactor;
+BOOLEAN IsVanillaSave = FALSE;
+
+// This describes the release version corresponding to each game state
+// flag revision chunk.
+const char *gameStateBitMapRevTag[] = {
+	"Core UQM v0.8.0",
+	"MegaMod v0.8.0.85",
+	"MegaMod v0.8.1",
+	"MegaMod v0.8.2",
+	"MegaMod v0.8.3",
+	"MegaMod v0.8.4/v0.8.5",
+	"MegaMod v0.8.6"
+};
+
+BYTE
+RaceIDSwapper (BYTE race_id, BOOLEAN is_vanilla)
+{
+	if (!is_vanilla)
+		return race_id;
+
+	switch (race_id)
+	{
+	case 22: // Vanilla YEHAT_REBEL_SHIP
+		return YEHAT_REBEL_SHIP;
+	case 23: // Vanilla URQUAN_DRONE_SHIP
+		return URQUAN_DRONE_SHIP;
+	default:
+		return race_id;
+	}
+}
 
 static inline size_t
 read_8 (void *fp, BYTE *v)
@@ -145,7 +176,7 @@ read_a16 (void *fp, UWORD *ar, COUNT count)
 }
 
 static void
-LoadShipQueue (void *fh, QUEUE *pQueue, DWORD size)
+LoadShipQueue (void *fh, QUEUE *pQueue, DWORD size, BOOLEAN try_core)
 {
 	COUNT num_links = size / 11;
 
@@ -154,15 +185,21 @@ LoadShipQueue (void *fh, QUEUE *pQueue, DWORD size)
 		HSHIPFRAG hStarShip;
 		SHIP_FRAGMENT *FragPtr;
 		COUNT Index;
+		BYTE tmpb;
 
 		read_16 (fh, &Index);
+
+		Index = RaceIDSwapper ((BYTE)Index, try_core);
 
 		hStarShip = CloneShipFragment (Index, pQueue, 0);
 		FragPtr = LockShipFrag (pQueue, hStarShip);
 
 		// Read SHIP_FRAGMENT elements
 		read_8  (fh, &FragPtr->captains_name_index);
-		read_8  (fh, &FragPtr->race_id);
+		read_8  (fh, &tmpb);
+
+		FragPtr->race_id = RaceIDSwapper (tmpb, try_core);
+
 		read_8  (fh, &FragPtr->index);
 		read_16 (fh, &FragPtr->crew_level);
 		read_16 (fh, &FragPtr->max_crew);
@@ -218,7 +255,7 @@ LoadRaceQueue (void *fh, QUEUE *pQueue, DWORD size)
 }
 
 static void
-LoadGroupQueue (void *fh, QUEUE *pQueue, DWORD size)
+LoadGroupQueue (void *fh, QUEUE *pQueue, DWORD size, BOOLEAN try_core)
 {
 	COUNT num_links = size / 13;
 
@@ -226,12 +263,16 @@ LoadGroupQueue (void *fh, QUEUE *pQueue, DWORD size)
 	{
 		HIPGROUP hGroup;
 		IP_GROUP *GroupPtr;
+		BYTE tmpb;
 
 		hGroup = BuildGroup (pQueue, 0);
 		GroupPtr = LockIpGroup (pQueue, hGroup);
 
 		read_16 (fh, &GroupPtr->group_counter);
-		read_8  (fh, &GroupPtr->race_id);
+		read_8  (fh, &tmpb);
+
+		GroupPtr->race_id = RaceIDSwapper (tmpb, try_core);
+
 		read_8  (fh, &GroupPtr->sys_loc);
 		read_8  (fh, &GroupPtr->task);
 		read_8  (fh, &GroupPtr->in_system); /* was crew_level */
@@ -249,6 +290,7 @@ static void
 LoadEncounter (ENCOUNTER *EncounterPtr, void *fh, BOOLEAN try_core)
 {
 	COUNT i;
+	BYTE tmpb;
 
 	EncounterPtr->pred = 0;
 	EncounterPtr->succ = 0;
@@ -260,7 +302,10 @@ LoadEncounter (ENCOUNTER *EncounterPtr, void *fh, BOOLEAN try_core)
 	// former STAR_DESC fields
 	read_16s (fh, &EncounterPtr->loc_pt.x);
 	read_16s (fh, &EncounterPtr->loc_pt.y);
-	read_8   (fh, &EncounterPtr->race_id);
+	read_8   (fh, &tmpb);
+
+	EncounterPtr->race_id = RaceIDSwapper (tmpb, try_core);
+
 	read_8   (fh, &EncounterPtr->num_ships);
 	read_8   (fh, &EncounterPtr->flags);
 
@@ -269,7 +314,10 @@ LoadEncounter (ENCOUNTER *EncounterPtr, void *fh, BOOLEAN try_core)
 	{
 		BRIEF_SHIP_INFO *ShipInfo = &EncounterPtr->ShipList[i];
 
-		read_8   (fh, &ShipInfo->race_id);
+		read_8   (fh, &tmpb);
+
+		ShipInfo->race_id = RaceIDSwapper (tmpb, try_core);
+
 		read_16  (fh, &ShipInfo->crew_level);
 		read_16  (fh, &ShipInfo->max_crew);
 		read_8   (fh, &ShipInfo->max_energy);
@@ -387,9 +435,13 @@ LoadGameState (GAME_STATE *GSPtr, void *fh, BOOLEAN try_core)
 		int rev;
 		size_t gameStateByteCount;
 
+		if (!gameStateBitMap)
+			return FALSE;
+
 		read_32 (fh, &magic);
 		rev = (try_core ? 0 : getGameStateRevByBytes (gameStateBitMap, magic));
-		gameStateByteCount = (totalBitsForGameState (gameStateBitMap, rev) + 7) >> 3;
+		gameStateByteCount =
+				(totalBitsForGameState (gameStateBitMap, rev) + 7) >> 3;
 
 		if (rev < 0 || magic < gameStateByteCount)
 		{
@@ -405,18 +457,17 @@ LoadGameState (GAME_STATE *GSPtr, void *fh, BOOLEAN try_core)
 		if (buf == NULL)
 		{
 			log_add (log_Error, "Warning: Cannot allocate enough bytes for "
-					"the saved game state (%lu bytes).", (unsigned long)gameStateByteCount);
+					"the saved game state (%lu bytes).",
+					(unsigned long)gameStateByteCount);
 			return FALSE;
 		}
 
 		read_a8 (fh, buf, (COUNT)gameStateByteCount);
-		result = deserialiseGameState (gameStateBitMap, buf, gameStateByteCount, rev);
+		result = deserialiseGameState (gameStateBitMap, buf,
+				gameStateByteCount, rev);
 		HFree (buf);
 		if (result == FALSE)
-		{
-			// An error message is already printed.
-			return FALSE;
-		}
+			return FALSE; // An error message is already printed.
 
 		if (rev < 2)
 			GSPtr->glob_flags = NUM_READ_SPEEDS >> 1;
@@ -431,9 +482,7 @@ LoadGameState (GAME_STATE *GSPtr, void *fh, BOOLEAN try_core)
 		}
 
 		if (magic > gameStateByteCount)
-		{
 			skip_8 (fh, (COUNT)(magic - gameStateByteCount));
-		}
 	}
 	return TRUE;
 }
@@ -572,7 +621,7 @@ LoadStarDesc (STAR_DESC *SDPtr, void *fh)
 }
 
 static void
-LoadScanInfo (uio_Stream *fh, DWORD flen)
+LoadScanInfo (uio_Stream *fh, DWORD flen, BOOLEAN try_core)
 {
 	GAME_STATE_FILE *fp = OpenStateFile (STARINFO_FILE, "wb");
 	if (fp)
@@ -584,6 +633,13 @@ LoadScanInfo (uio_Stream *fh, DWORD flen)
 			swrite_32 (fp, val);
 			flen -= 4;
 		}
+
+		if (try_core)
+		{
+			MinedStarSystems (fp);
+			ProcessVanillaStarInfo (fp);
+		}
+
 		CloseStateFile (fp);
 	}
 }
@@ -874,7 +930,8 @@ LoadGame (COUNT which_game, SUMMARY_DESC *SummPtr, uio_Stream *in_fp, BOOLEAN tr
 			LoadRaceQueue (in_fp, &GLOBAL (avail_race_q), chunkSize);
 			break;
 		case IP_GRP_Q_TAG:
-			LoadGroupQueue (in_fp, &GLOBAL (ip_group_q), chunkSize);
+			LoadGroupQueue (in_fp, &GLOBAL (ip_group_q), chunkSize,
+					try_core);
 			break;
 		case ENCOUNTERS_TAG:
 			num_links = chunkSize / 65;
@@ -923,16 +980,19 @@ LoadGame (COUNT which_game, SUMMARY_DESC *SummPtr, uio_Stream *in_fp, BOOLEAN tr
 			loadGameCheats();
 			break;
 		case NPC_SHIP_Q_TAG:
-			LoadShipQueue (in_fp, &GLOBAL (npc_built_ship_q), chunkSize);
+			LoadShipQueue (in_fp, &GLOBAL (npc_built_ship_q), chunkSize,
+					try_core);
 			break;
 		case SHIP_Q_TAG:
-			LoadShipQueue (in_fp, &GLOBAL (built_ship_q), chunkSize);
+			LoadShipQueue (in_fp, &GLOBAL (built_ship_q), chunkSize,
+					try_core);
 			break;
 		case STOWED_Q_TAG:
-			LoadShipQueue (in_fp, &GLOBAL (stowed_ship_q), chunkSize);
+			LoadShipQueue (in_fp, &GLOBAL (stowed_ship_q), chunkSize,
+					try_core);
 			break;
 		case SCAN_TAG:
-			LoadScanInfo (in_fp, chunkSize);
+			LoadScanInfo (in_fp, chunkSize, try_core);
 			break;
 		case GROUP_LIST_TAG:
 			if (first_group_spec)
@@ -973,6 +1033,10 @@ LoadGame (COUNT which_game, SUMMARY_DESC *SummPtr, uio_Stream *in_fp, BOOLEAN tr
 	if (!(NextActivity & START_ENCOUNTER)
 			&& LOBYTE (NextActivity) == IN_INTERPLANETARY)
 		NextActivity |= START_INTERPLANETARY;
+
+	LoadJournal (which_game);
+
+	IsVanillaSave = try_core;
 
 	// Reset Debug Key
 	DebugKeyPressed = FALSE;

@@ -34,6 +34,9 @@
  * so we do not rely on being able to declare an array with one
  * entry per key. */
 #define KEYBOARD_INPUT_BUCKETS 512
+#define MOUSE_BUTTON_BUCKETS (SDL_BUTTON_X2 + 1)
+
+extern POINT CurrentMousePos;
 
 typedef struct vcontrol_keybinding {
 	int *target;
@@ -101,6 +104,8 @@ LAST_INPUT last_input[2] = { 0 };
 #endif /* HAVE_JOYSTICK */
 
 static keybinding *bindings[KEYBOARD_INPUT_BUCKETS];
+static keybinding *mouse_button_bindings[MOUSE_BUTTON_BUCKETS];
+static keybinding *mouse_wheel_bindings[2];
 
 static keypool *pool;
 
@@ -383,6 +388,11 @@ key_init (void)
 	for (i = 0; i < KEYBOARD_INPUT_BUCKETS; i++)
 		bindings[i] = NULL;
 
+	for (i = 0; i < MOUSE_BUTTON_BUCKETS; i++)
+		mouse_button_bindings[i] = NULL;
+	for (i = 0; i < 2; i++)
+		mouse_wheel_bindings[i] = NULL;
+
 #ifdef HAVE_JOYSTICK
 	for (i = 0; i < 2; i++)
 	{
@@ -595,7 +605,7 @@ deactivate (keybinding *i, sdl_key_t keycode)
 	}
 }
 
-static void
+void
 event2gesture (SDL_Event *e, VCONTROL_GESTURE *g)
 {
 	switch (e->type)
@@ -617,6 +627,20 @@ event2gesture (SDL_Event *e, VCONTROL_GESTURE *g)
 		g->gesture.button.index = e->cbutton.button;
 		break;
 #endif /* HAVE_JOYSTICK */
+	case SDL_MOUSEBUTTONDOWN:
+		if (e->button.button >= SDL_BUTTON_LEFT
+				&& e->button.button <= SDL_BUTTON_X2)
+		{
+			g->type = VCONTROL_MOUSEBUTTON;
+			g->gesture.mouse_button.button = e->button.button;
+		}
+		else
+			g->type = VCONTROL_NONE;
+		break;
+	case SDL_MOUSEWHEEL:
+		g->type = VCONTROL_MOUSEWHEEL;
+		g->gesture.mouse_wheel.direction = (e->wheel.y > 0) ? 1 : -1;
+		break;
 	default:
 		g->type = VCONTROL_NONE;
 		break;
@@ -632,6 +656,13 @@ VControl_AddGestureBinding (VCONTROL_GESTURE *g, int *target)
 	{
 	case VCONTROL_KEY:
 		result = VControl_AddKeyBinding (g->gesture.key, target);
+		break;
+
+	case VCONTROL_MOUSEBUTTON:
+		result = VControl_AddMouseButtonBinding (g->gesture.mouse_button.button, target);
+		break;
+	case VCONTROL_MOUSEWHEEL:
+		result = VControl_AddMouseWheelBinding (g->gesture.mouse_wheel.direction, target);
 		break;
 
 #ifdef HAVE_JOYSTICK
@@ -692,6 +723,13 @@ VControl_RemoveGestureBinding (VCONTROL_GESTURE *g, int *target)
 	{
 	case VCONTROL_KEY:
 		VControl_RemoveKeyBinding (g->gesture.key, target);
+		break;
+
+	case VCONTROL_MOUSEBUTTON:
+		VControl_RemoveMouseButtonBinding (g->gesture.mouse_button.button, target);
+		break;
+	case VCONTROL_MOUSEWHEEL:
+		VControl_RemoveMouseWheelBinding (g->gesture.mouse_wheel.direction, target);
 		break;
 
 #ifdef HAVE_JOYSTICK
@@ -921,6 +959,43 @@ VControl_RemoveJoyButtonBinding (int port, int button, int *target)
 	}
 }
 
+int
+VControl_AddMouseButtonBinding (int button, int *target)
+{
+	if (button < SDL_BUTTON_LEFT || button > SDL_BUTTON_X2)
+		return -1;
+
+	add_binding (&mouse_button_bindings[button], target, SDLK_UNKNOWN);
+	return 0;
+}
+
+void
+VControl_RemoveMouseButtonBinding (int button, int *target)
+{
+	if (button < SDL_BUTTON_LEFT || button > SDL_BUTTON_X2)
+		return;
+
+	remove_binding (&mouse_button_bindings[button], target, SDLK_UNKNOWN);
+}
+
+int
+VControl_AddMouseWheelBinding (int direction, int *target)
+{
+	if (direction == 0)
+		return -1;
+
+	int index = (direction > 0) ? 0 : 1;
+	add_binding (&mouse_wheel_bindings[index], target, SDLK_UNKNOWN);
+	return 0;
+}
+
+void
+VControl_RemoveMouseWheelBinding (int direction, int *target)
+{
+	int index = (direction > 0) ? 0 : 1;
+	remove_binding (&mouse_wheel_bindings[index], target, SDLK_UNKNOWN);
+}
+
 void
 VControl_RemoveAllBindings (void)
 {
@@ -1081,6 +1156,37 @@ VControl_ProcessJoyAxis (int port, int axis, int value)
 }
 
 void
+VControl_ProcessMouseButtonDown (int button)
+{
+	if (button < SDL_BUTTON_LEFT || button > SDL_BUTTON_X2)
+		return;
+
+	activate (mouse_button_bindings[button], SDLK_UNKNOWN);
+}
+
+void
+VControl_ProcessMouseButtonUp (int button)
+{
+	if (button < SDL_BUTTON_LEFT || button > SDL_BUTTON_X2)
+		return;
+
+	deactivate (mouse_button_bindings[button], SDLK_UNKNOWN);
+}
+
+void
+VControl_ProcessMouseWheel (int direction)
+{
+	if (direction == 0)
+		return;
+
+	int index = (direction > 0) ? 0 : 1;
+	activate (mouse_wheel_bindings[index], SDLK_UNKNOWN);
+
+	// Deactivate immediately so it's a single pulse
+	deactivate (mouse_wheel_bindings[index], SDLK_UNKNOWN);
+}
+
+void
 VControl_ResetInput (void)
 {
 	/* Step through every valid entry in the binding pool and zero
@@ -1205,6 +1311,9 @@ VControl_HandleEvent (const SDL_Event *e)
 
 #ifdef HAVE_JOYSTICK
 		case SDL_CONTROLLERAXISMOTION:
+			if (inDeadZoneMenu)
+				break;
+
 			VControl_ProcessJoyAxis (e->caxis.which, e->caxis.axis,
 					e->caxis.value);
 			if ((e->caxis.value > 15000) || (e->caxis.value < -15000))
@@ -1235,9 +1344,47 @@ VControl_HandleEvent (const SDL_Event *e)
 			log_add (log_Info, "Controller mapping updated");
 			break;
 #endif /* HAVE_JOYSTICK */
-
 		default:
 			break;
+	}
+
+	if (optMouseInput)
+	{
+		switch (e->type)
+		{
+		case SDL_MOUSEBUTTONDOWN:
+			VControl_ProcessMouseButtonDown (e->button.button);
+			last_interesting = *e;
+			event_ready = 1;
+			break;
+		case SDL_MOUSEBUTTONUP:
+			VControl_ProcessMouseButtonUp (e->button.button);
+			break;
+		case SDL_MOUSEWHEEL:
+		{
+			static TimeCount lastWheelTime = 0;
+			TimeCount currentTime = GetTimeCounter ();
+
+			if (currentTime - lastWheelTime > (ONE_SECOND / 16))
+			{
+				if (e->wheel.y != 0)
+				{
+					int direction = (e->wheel.y > 0) ? 1 : -1;
+					VControl_ProcessMouseWheel (direction);
+					lastWheelTime = currentTime;
+					last_interesting = *e;
+					event_ready = 1;
+				}
+			}
+			break;
+		}
+		case SDL_MOUSEMOTION:
+			CurrentMousePos.x = e->motion.x;
+			CurrentMousePos.y = e->motion.y;
+			break;
+		default:
+			break;
+		}
 	}
 }
 
@@ -1515,9 +1662,30 @@ parse_gesture (parse_state *state, VCONTROL_GESTURE *gesture)
 	{
 		parse_joybinding (state, gesture);
 	}
+	else if (!strcasecmp (state->token, "mousebutton"))
+	{
+		consume (state, "mousebutton");
+		int button = consume_num (state);
+		if (!state->error && button >= SDL_BUTTON_LEFT &&
+				button <= SDL_BUTTON_X2)
+		{
+			gesture->type = VCONTROL_MOUSEBUTTON;
+			gesture->gesture.mouse_button.button = button;
+		}
+	}
+	else if (!strcasecmp (state->token, "mousewheel"))
+	{
+		consume (state, "mousewheel");
+		int direction = consume_num (state);
+		if (!state->error && (direction == 1 || direction == -1))
+		{
+			gesture->type = VCONTROL_MOUSEWHEEL;
+			gesture->gesture.mouse_wheel.direction = direction;
+		}
+	}
 	else
 	{
-		expected_error (state, "key' or 'joystick");
+		expected_error (state, "key', 'joystick', 'mousebutton', or 'mousewheel");
 	}
 }
 
@@ -1533,7 +1701,7 @@ VControl_ParseGesture (VCONTROL_GESTURE *g, const char *spec)
 
 	next_token (&ps);
 	parse_gesture (&ps, g);
-	if (ps.error)
+	if (ps.error && g->type != VCONTROL_NONE)
 		printf ("Error parsing %s\n", spec);
 }
 
@@ -1552,6 +1720,12 @@ VControl_DumpGesture (char *buf, int n, VCONTROL_GESTURE *g)
 	case VCONTROL_JOYBUTTON:
 		return snprintf (buf, n, "joystick %d button %d",
 				g->gesture.button.port, g->gesture.button.index);
+	case VCONTROL_MOUSEBUTTON:
+		return snprintf (buf, n, "mousebutton %d",
+				g->gesture.mouse_button.button);
+	case VCONTROL_MOUSEWHEEL:
+		return snprintf (buf, n, "mousewheel %d",
+				g->gesture.mouse_wheel.direction);
 	default:
 		buf[0] = '\0';
 		return 0;
@@ -1576,36 +1750,21 @@ VControl_GetJoyAxis (int port, SDL_GameControllerAxis axis)
 	{
 		if (current->instance_id == instance_id)
 		{
+			SDL_GameController *controller;
 			joystick *j = &current->gamepad;
 			int raw_value;
-			int threshold;
-			int logical_port = -1;
 
 			if (!j->stick || j->numaxes <= axis)
 				return 0;
 
-			SDL_GameController *controller = j->stick;
+			controller = j->stick;
 
-			if (axis >= SDL_CONTROLLER_AXIS_LEFTX
-				&& axis <= SDL_CONTROLLER_AXIS_TRIGGERRIGHT)
+			if (axis >= SDL_CONTROLLER_AXIS_LEFTX &&
+				axis <= SDL_CONTROLLER_AXIS_TRIGGERRIGHT)
 			{
 				raw_value = SDL_GameControllerGetAxis (controller, axis);
 			}
 			else
-				return 0;
-
-			for (int i = 0; i < 2; i++)
-			{
-				if (controller_assignments[i] == instance_id)
-				{
-					logical_port = i;
-					break;
-				}
-			}
-
-			threshold = VControl_GetAxisThreshold (logical_port, axis);
-
-			if (raw_value > -threshold && raw_value < threshold)
 				return 0;
 
 			return raw_value;
@@ -1618,6 +1777,35 @@ VControl_GetJoyAxis (int port, SDL_GameControllerAxis axis)
 	(void)axis;
 	return 0;
 #endif /* HAVE_JOYSTICK */
+}
+
+int
+VControl_GetJoyAxes (int port, int stick, int *axis_x, int *axis_y)
+{
+	int which_axis_x, which_axis_y;
+
+	if (port > 1 || port < 0 || stick > 1 || stick < 0 ||
+			axis_x == NULL || axis_y == NULL)
+		return -1;
+
+	switch (stick)
+	{
+	case 0:
+		which_axis_x = SDL_CONTROLLER_AXIS_LEFTX;
+		which_axis_y = SDL_CONTROLLER_AXIS_LEFTY;
+		break;
+	case 1:
+		which_axis_x = SDL_CONTROLLER_AXIS_RIGHTX;
+		which_axis_y = SDL_CONTROLLER_AXIS_RIGHTY;
+		break;
+	default:
+		return -1;
+	}
+
+	*axis_x = VControl_GetJoyAxis (port, which_axis_x);
+	*axis_y = VControl_GetJoyAxis (port, which_axis_y);
+
+	return 0;
 }
 
 SDL_JoystickID VControl_GetControllerAssignment (int player)

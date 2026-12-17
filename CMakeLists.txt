@@ -12,11 +12,11 @@ set (CMAKE_CXX_STANDARD_REQUIRED ON)
 
 message (STATUS "CMAKE_BUILD_TYPE: ${CMAKE_BUILD_TYPE}")
 
-set (CMAKE_C_FLAGS_DEBUG "-g -Og -Wall -DDEBUG")
+set (CMAKE_C_FLAGS_DEBUG "-g -Og -Wall -DDEBUG -Wno-comment -Wformat-security")
 set (CMAKE_C_FLAGS_RELEASE "-O2 -s -DNDEBUG")
 set (COMMON_C_FLAGS "")
 
-set (CXX_EXTRA_FLAGS "-fno-rtti -fno-exceptions -nostdinc++")
+set (CXX_EXTRA_FLAGS "-fno-rtti" "-fno-exceptions" "-nostdinc++")
 
 set (USE_WINSOCK FALSE)
 set (IS_MINGW FALSE)
@@ -29,7 +29,7 @@ if (UNIX AND NOT APPLE AND NOT ANDROID)
 endif ()
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
-	set (IS_WINDOWS TRUE)
+	SET (IS_WINDOWS TRUE)
 	if (CMAKE_C_COMPILER_ID MATCHES "GNU")
 		set (IS_MINGW TRUE)
 	endif ()
@@ -55,7 +55,6 @@ option (UQM_JOYSTICK            "Enable joystick support"           ON)
 option (UQM_ZIP_IO              "Enable direct & .zip file I/O"     ON)
 option (UQM_PLATFORM_ACCEL      "Enable platform acceleration"      ON)
 
-#set (UQM_GFX_BACKEND   "SDL2")
 set (UQM_THREAD_LIB    "SDL")
 set (UQM_SOUND_BACKEND "mixsdl")
 
@@ -65,11 +64,7 @@ endif ()
 
 # Find/Fetch the dependencies
 
-if (IS_LINUX)
-	find_package (PkgConfig REQUIRED)
-else ()
-	find_package (PkgConfig QUIET)
-endif ()
+find_package (PkgConfig QUIET)
 
 if (PkgConfig_FOUND)
 	message (STATUS "Found pkg-config: ${PkgConfig_VERSION}")
@@ -77,26 +72,10 @@ else ()
 	message (STATUS "pkg-config not found")
 endif ()
 
-if (NOT IS_LINUX)
-	if (PkgConfig_FOUND)
-		pkg_check_modules (SDL2 QUIET sdl2)
-	else ()
-		find_package (SDL2 QUIET)
-	endif ()
-endif ()
-
-if (IS_LINUX)
-	# Video drivers
-	pkg_check_modules (X11 REQUIRED x11)
-	message (STATUS "x11 found")
-	pkg_check_modules (WAYLAND REQUIRED wayland-client)
-	message (STATUS "Wayland found")
-
-	# Audio drivers
-	pkg_check_modules (ALSA REQUIRED alsa)
-	message (STATUS "ALSA found")
-	pkg_check_modules (PULSE REQUIRED libpulse)
-	message (STATUS "Pulse Audio found")
+if (PkgConfig_FOUND)
+	pkg_check_modules (SDL2 QUIET sdl2)
+else ()
+	find_package (SDL2 QUIET)
 endif ()
 
 if (SDL2_FOUND)
@@ -275,7 +254,6 @@ function (parse_makeinfo_with_recurse target_sources)
 	set_env_if (uqm_NETPLAY             "1"   UQM_NETPLAY)
 	set_env_if (MACRO___MINGW32__       "1"   IS_MINGW)
 	set_env_if (uqm_USE_WINSOCK         "1"   USE_WINSOCK)
-#	set_env_if (uqm_GFXMODULE           "sdl" UQM_GFX_BACKEND)
 
 	if (APPLE)
 		set (ENV{HOST_SYSTEM} "Darwin")
@@ -394,10 +372,17 @@ if (UQM_DEBUG AND NOT ANDROID)
 endif ()
 
 if (IS_WINDOWS)
-	set_target_properties (UrQuanMasters PROPERTIES
-			WIN32_EXECUTABLE FALSE
-			LINK_FLAGS "-mconsole"
-	)
+	if (UQM_DEBUG)
+		set_target_properties (UrQuanMasters PROPERTIES
+				WIN32_EXECUTABLE FALSE
+				LINK_FLAGS "-mconsole"
+		)
+	else ()
+		set_target_properties (UrQuanMasters PROPERTIES
+				WIN32_EXECUTABLE TRUE
+				LINK_FLAGS "-mwindows"
+		)
+	endif ()
 endif ()
 
 set (UQM_COMPILE_OPTIONS
@@ -415,7 +400,6 @@ append_list (UQM_DEFINITIONS USE_INTERNAL_LUA       USE_INTERNAL_LUA)
 append_list (UQM_DEFINITIONS HAVE_JOYSTICK          HAVE_JOYSTICK)
 append_list (UQM_DEFINITIONS USE_PLATFORM_ACCEL     USE_PLATFORM_ACCEL)
 append_list (UQM_DEFINITIONS HAVE_ZIP               HAVE_ZIP)
-append_list (UQM_DEFINITIONS DEBUG                  DEBUG)
 append_list (UQM_DEFINITIONS "NETPLAY=NETPLAY_FULL" UQM_NETPLAY)
 
 list (APPEND UQM_DEFINITIONS THREADLIB_SDL)

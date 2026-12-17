@@ -52,6 +52,8 @@
 #include <ctype.h>
 
 #define MAX_RESPONSES 8
+static RECT ResponseRects[MAX_RESPONSES];
+static RECT ArrowRect;
 
 // Oscilloscope frame rate
 // Should be <= COMM_ANIM_RATE
@@ -157,7 +159,7 @@ _count_lines (TEXT *pText)
 	int numLines = 0;
 	BOOLEAN eol;
 
-	text_width = CommData.AlienTextWidth;
+	text_width = RES_SCALE (CommData.AlienTextWidth);
 	SetContextFont (CommData.AlienFont);
 
 	pStr = pText->pStr;
@@ -179,7 +181,7 @@ _count_lines (TEXT *pText)
 static COORD
 add_text (int status, TEXT *pTextIn)
 {
-	COUNT maxchars, numchars;
+	COUNT maxchars;
 	TEXT locText;
 	TEXT *pText;
 	SIZE leading;
@@ -219,7 +221,7 @@ add_text (int status, TEXT *pTextIn)
 			last_subtitle = pTextIn->pStr;
 		}
 
-		text_width = CommData.AlienTextWidth;
+		text_width = RES_SCALE (CommData.AlienTextWidth);
 		if (CommData.AlienConv == ORZ_CONVERSATION && optOrzCompFont && 
 				CommData.AlienTalkDesc.AnimFlags & PAUSE_TALKING)
 			SetContextFont (ComputerFont);// Orz intro
@@ -291,7 +293,6 @@ add_text (int status, TEXT *pTextIn)
 		pText->baseline.y -= leading;
 	}
 
-	numchars = 0;
 	pStr = pText->pStr;
 
 	if (status > 0 && (CommData.AlienTextValign &
@@ -316,7 +317,6 @@ add_text (int status, TEXT *pTextIn)
 		maxchars -= pText->CharCount;
 		if (maxchars != 0)
 			--maxchars;
-		numchars += pText->CharCount;
 		
 		if (status <= 0)
 		{
@@ -618,15 +618,16 @@ RefreshResponsesSpecial (ENCOUNTER_STATE *pES)
 static void
 RefreshResponses (ENCOUNTER_STATE *pES)
 {
-	COORD y;
+	COORD y, start_y, num_lines;
 	BYTE response;
 	SIZE leading;
 	STAMP s;
 
-
 	SetContext (SpaceContext);
 	GetContextFontLeading (&leading);
 	BatchGraphics ();
+
+	memset (&ArrowRect, 0, sizeof (RECT));
 
 	DrawSISComWindow ();
 	y = SLIDER_Y + SLIDER_HEIGHT + RES_SCALE (is3DO (optWhichFonts));
@@ -638,21 +639,38 @@ RefreshResponses (ENCOUNTER_STATE *pES)
 		pES->response_list[response].response_text.baseline.y =
 					y + leading;
 		pES->response_list[response].response_text.align = ALIGN_LEFT;
+
+		start_y = pES->response_list[response].response_text.baseline.y;
+
 		if (response == pES->cur_response)
 			y = add_text (-1, &pES->response_list[response].response_text);
 		else
 			y = add_text (-2, &pES->response_list[response].response_text);
+
+		num_lines = (y - start_y) / leading;
+
+		ResponseRects[response] = font_GetTextRect (
+				&pES->response_list[response].response_text);
+		ResponseRects[response].corner.x = 0;
+		ResponseRects[response].extent.width = SIS_SCREEN_WIDTH - RES_SCALE (8)
+				- (TEXT_X_OFFS << 2) + RES_SCALE (1);
+		if (num_lines > 0)
+			ResponseRects[response].extent.height += leading * num_lines;
 	}
 
 	if (pES->top_response)
 	{
 		s.origin.y = SLIDER_Y + SLIDER_HEIGHT + RES_SCALE (1);
 		s.frame = SetAbsFrameIndex (ActivityFrame, 6);
+		GetFrameRect (s.frame, &ArrowRect);
+		ArrowRect.corner.y += s.origin.y;
 	}
 	else if (y > SIS_SCREEN_HEIGHT)
 	{
 		s.origin.y = SIS_SCREEN_HEIGHT - RES_SCALE (2);
 		s.frame = SetAbsFrameIndex (ActivityFrame, 7);
+		GetFrameRect (s.frame, &ArrowRect);
+		ArrowRect.corner.y += s.origin.y;
 	}
 	else
 		s.frame = 0;
@@ -662,6 +680,9 @@ RefreshResponses (ENCOUNTER_STATE *pES)
 
 		GetFrameRect (s.frame, &r);
 		s.origin.x = SIS_SCREEN_WIDTH - r.extent.width - RES_SCALE (1);
+
+		ArrowRect.corner.x = s.origin.x;
+
 		DrawStamp (&s);
 	}
 
@@ -907,9 +928,11 @@ DoTalkSegue (TALKING_STATE *pTS)
 		return FALSE;
 	}
 	
-	if (optSpeech || optSmoothScroll == OPT_3DO || (LOBYTE(GLOBAL(CurrentActivity)) == WON_LAST_BATTLE))
+	if (optSpeech || optSmoothScroll == OPT_3DO
+			|| (LOBYTE(GLOBAL(CurrentActivity)) == WON_LAST_BATTLE))
 	{
-		if (PulsedInputState.menu[KEY_MENU_CANCEL])
+		if (PulsedInputState.menu[KEY_MENU_CANCEL]
+				|| MouseButton (MOUSE_RGT))
 		{
 			JumpTrack ();
 			pTS->ended = true;
@@ -918,13 +941,17 @@ DoTalkSegue (TALKING_STATE *pTS)
 
 		if (optSmoothScroll == OPT_PC || !optSpeech)
 		{
-			left = PulsedInputState.menu[KEY_MENU_LEFT] != 0;
-			right = PulsedInputState.menu[KEY_MENU_RIGHT] != 0;
+			left = PulsedInputState.menu[KEY_MENU_LEFT] != 0 ||
+					PulsedInputState.menu[MOUSE_WHEEL_DOWN] != 0;
+			right = PulsedInputState.menu[KEY_MENU_RIGHT] != 0 ||
+					PulsedInputState.menu[MOUSE_WHEEL_UP] != 0;
 		}
 		else if (optSmoothScroll == OPT_3DO)
 		{
-			left = CurrentInputState.menu[KEY_MENU_LEFT] != 0;
-			right = CurrentInputState.menu[KEY_MENU_RIGHT] != 0;
+			left = PulsedInputState.menu[KEY_MENU_LEFT] != 0 ||
+					PulsedInputState.menu[MOUSE_WHEEL_DOWN] != 0;
+			right = PulsedInputState.menu[KEY_MENU_RIGHT] != 0 ||
+					PulsedInputState.menu[MOUSE_WHEEL_UP] != 0;
 		}
 
 #if DEMO_MODE || CREATE_JOURNAL
@@ -1259,7 +1286,8 @@ DoConvSummary (SUMMARY_STATE *pSS)
 	}
 	else if (PulsedInputState.menu[KEY_MENU_SELECT]
 			|| PulsedInputState.menu[KEY_MENU_CANCEL]
-			|| PulsedInputState.menu[KEY_MENU_RIGHT])
+			|| PulsedInputState.menu[KEY_MENU_RIGHT]
+			|| MouseButton (MOUSE_LFT))
 	{
 		if (pSS->NextSub)
 		{	// we want the next page
@@ -1483,11 +1511,13 @@ PlayerResponseInput (ENCOUNTER_STATE *pES)
 		RefreshResponses (pES);
 	}
 
-	if (PulsedInputState.menu[KEY_MENU_SELECT])
+	if (PulsedInputState.menu[KEY_MENU_SELECT]
+			|| CtxMouseClicker (ResponseRects[pES->cur_response]))
 	{
 		SelectResponse (pES);
 	}
-	else if (PulsedInputState.menu[KEY_MENU_CANCEL] &&
+	else if ((PulsedInputState.menu[KEY_MENU_CANCEL]
+			|| MouseButton (MOUSE_RGT)) &&
 			LOBYTE (GLOBAL (CurrentActivity)) != WON_LAST_BATTLE &&
 			!IsDarkMode)
 	{
@@ -1496,7 +1526,8 @@ PlayerResponseInput (ENCOUNTER_STATE *pES)
 	else
 	{
 		response = pES->cur_response;
-		if (PulsedInputState.menu[KEY_MENU_LEFT] && (optSpeech || optSmoothScroll == OPT_3DO))
+		if (PulsedInputState.menu[KEY_MENU_LEFT] &&
+				(optSpeech || optSmoothScroll == OPT_3DO))
 		{
 			SelectReplay (pES);
 
@@ -1507,10 +1538,100 @@ PlayerResponseInput (ENCOUNTER_STATE *pES)
 			}
 		}
 		else if (PulsedInputState.menu[KEY_MENU_UP])
+		{
 			response = (BYTE)((response + (BYTE)(pES->num_responses - 1))
-					% pES->num_responses);
+				% pES->num_responses);
+		}
 		else if (PulsedInputState.menu[KEY_MENU_DOWN])
+		{
 			response = (BYTE)((BYTE)(response + 1) % pES->num_responses);
+		}
+		else if (optMouseInput)
+		{
+			if (SetMouseContext (SpaceContext) && pES->num_responses > 0)
+			{
+				BYTE i;
+				int cursor = CURSOR_POINTER;
+				BYTE hovered_item = pES->cur_response;
+
+				for (i = pES->top_response; i < pES->num_responses; i++)
+				{
+					if (ResponseRects[i].corner.y +
+							ResponseRects[i].extent.height >
+							SIS_SCREEN_HEIGHT)
+					{
+						continue;
+					}
+
+					if (MouseInRect (ResponseRects[i]))
+					{
+						hovered_item = i;
+						cursor = CURSOR_POINTER_HILITE;
+						break;
+					}
+				}
+
+				if (hovered_item != pES->cur_response)
+				{
+					PlayMenuSound (MENU_SOUND_MOVE);
+					response = hovered_item;
+				}
+
+				if (ArrowRect.extent.width > 0 && MouseInRect (ArrowRect))
+				{
+					cursor = CURSOR_POINTER_HILITE;
+
+					if (MouseButton (MOUSE_LFT))
+					{
+						cursor = CURSOR_POINTER;
+
+						if (pES->top_response)
+						{
+							response = 0;
+						}
+						else
+						{
+							for (i = 0; i < pES->num_responses; i++)
+							{
+								if (ResponseRects[i].corner.y +
+									ResponseRects[i].extent.height >
+									SIS_SCREEN_HEIGHT)
+								{
+									response = i;
+									break;
+								}
+							}
+						}
+					}
+				}
+
+				UQM_SetCursor (cursor);
+			}
+
+			if (ArrowRect.extent.width > 0)
+			{
+				if (pES->top_response &&
+					PulsedInputState.menu[MOUSE_WHEEL_DOWN])
+				{
+					response = 0;
+				}
+				else if (PulsedInputState.menu[MOUSE_WHEEL_UP])
+				{
+					BYTE i;
+
+					for (i = 0; i < pES->num_responses; i++)
+					{
+						if (ResponseRects[i].corner.y +
+							ResponseRects[i].extent.height >
+							SIS_SCREEN_HEIGHT)
+						{
+							response = i;
+							break;
+						}
+					}
+				}
+			}
+		}
 
 		if (response != pES->cur_response)
 		{
@@ -1745,7 +1866,6 @@ HailAlien (void)
 {
 	ENCOUNTER_STATE ES;
 	FONT PlayerFont, OldFont;
-	Color TextBack;
 
 	pCurInputState = &ES;
 	memset (pCurInputState, 0, sizeof (*pCurInputState));
@@ -1780,25 +1900,18 @@ HailAlien (void)
 
 	SetUpCommData ();
 
-	SubtitleText.baseline = CommData.AlienTextBaseline;
+	SubtitleText.baseline.x = RES_SCALE (CommData.AlienTextBaseline.x);
+	SubtitleText.baseline.y = RES_SCALE (CommData.AlienTextBaseline.y);
 	SubtitleText.align = CommData.AlienTextAlign;
-
 
 	// init subtitle cache context
 	TextCacheContext = CreateContext ("TextCacheContext");
-	//TextCacheFrame = CaptureDrawable (
-	//		CreateDrawable (WANT_PIXMAP, SIS_SCREEN_WIDTH,
-	//		SIS_SCREEN_HEIGHT - SLIDER_Y - SLIDER_HEIGHT + 2, 1));
-	// BW: previous lines were just a complex and wrong way of obtaining 107
- 	TextCacheFrame = CaptureDrawable (
- 			CreateDrawable (WANT_PIXMAP, SIS_SCREEN_WIDTH, SLIDER_Y, 1));
+ 	TextCacheFrame = CaptureDrawable (CreateDrawable (WANT_PIXMAP | WANT_ALPHA,
+			SIS_SCREEN_WIDTH, SLIDER_Y, 1));
 	SetContext (TextCacheContext);
 	SetContextFGFrame (TextCacheFrame);
-	TextBack = BUILD_COLOR (MAKE_RGB15 (0x00, 0x00, 0x01), 0x00);
-		// Color key for the background.
-	SetContextBackGroundColor (TextBack);
+	SetContextBackGroundColor (NULL_COLOR); // Fully transparent color
 	ClearDrawable ();
-	SetFrameTransparentColor (TextCacheFrame, TextBack);
 
 	ES.phrase_buf[0] = '\0';
 
@@ -2165,6 +2278,13 @@ RaceCommunication (void)
 	// the player will be talking to
 	hStarShip = GetHeadLink (&GLOBAL (npc_built_ship_q));
 	FragPtr = LockShipFrag (&GLOBAL (npc_built_ship_q), hStarShip);
+
+	if (FragPtr == NULL)
+	{
+		UnlockShipFrag (&GLOBAL (npc_built_ship_q), hStarShip);
+		return;
+	}
+
 	i = FragPtr->race_id;
 	UnlockShipFrag (&GLOBAL (npc_built_ship_q), hStarShip);
 
@@ -2288,7 +2408,8 @@ CheckSubtitles (BOOLEAN really)
 	}
 
 	pStr = GetTrackSubtitle ();
-	baseline = CommData.AlienTextBaseline;
+	baseline.x = RES_SCALE (CommData.AlienTextBaseline.x);
+	baseline.y = RES_SCALE (CommData.AlienTextBaseline.y);
 	align = CommData.AlienTextAlign;
 
 	if (pStr != SubtitleText.pStr ||

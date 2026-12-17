@@ -1,3 +1,3 @@
 #!/bin/bash
 
-cmake . -G Ninja && ninja
+cmake . -DCMAKE_BUILD_TYPE="Debug" -G Ninja && ninja

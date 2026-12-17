@@ -152,8 +152,6 @@ static int do_editkeys (WIDGET *self, int event);
 static int do_music (WIDGET *self, int event);
 static int do_visual (WIDGET *self, int event);
 static int do_qol (WIDGET *self, int event);
-static int do_devices (WIDGET *self, int event);
-static int do_upgrades (WIDGET *self, int event);
 static int do_editmenukeys (WIDGET *self, int event);
 static int do_savemenubinds (WIDGET *self, int event);
 static int do_cancelmenubinds (WIDGET *self, int event);
@@ -162,6 +160,7 @@ static void change_template (WIDGET_CHOICE *self, int oldval);
 static void rebind_control (WIDGET_CONTROLENTRY *widget);
 static void clear_control (WIDGET_CONTROLENTRY *widget);
 static int do_deadzones (WIDGET *self, int event);
+static int do_accessibility (WIDGET *self, int event);
 
 /* The space for our widgets */
 static WIDGET_MENU_SCREEN      menus         [MENU_COUNT        ];
@@ -180,22 +179,23 @@ typedef int (*HANDLER)(WIDGET *, int);
 static HANDLER button_handlers[BUTTON_COUNT] = {
 	quit_main_menu, quit_sub_menu, do_graphics, do_engine,
 	do_audio, do_cheats, do_keyconfig, do_advanced, do_editkeys,
-	do_keyconfig, do_music, do_visual, do_qol, do_devices, do_upgrades,
-	do_cheats, do_editmenukeys, do_savemenubinds, do_cancelmenubinds,
-	do_loaddefmenubinds, do_deadzones };
+	do_keyconfig, do_music, do_visual, do_qol, do_editmenukeys,
+	do_savemenubinds, do_cancelmenubinds, do_loaddefmenubinds, do_deadzones,
+	do_accessibility };
 
 /* These refer to uninitialized widgets, but that's OK; we'll fill
  * them in before we touch them */
 static WIDGET *main_widgets[] = {
-	(WIDGET *)(&buttons[BTN_GFXMENU  ]), // Graphics
-	(WIDGET *)(&buttons[BTN_ENGMENU  ]), // PC/3DO
-	(WIDGET *)(&buttons[BTN_VISMENU  ]), // Visuals
-	(WIDGET *)(&buttons[BTN_SNDMENU  ]), // Sound
-	(WIDGET *)(&buttons[BTN_MUSMENU  ]), // Music
-	(WIDGET *)(&buttons[BTN_KEYMENU  ]), // Controls
-	(WIDGET *)(&buttons[BTN_QOLMENU  ]), // Quality of Life
-	(WIDGET *)(&buttons[BTN_ADVMENU  ]), // Advanced
-	(WIDGET *)(&buttons[BTN_CHTMENU  ]), // Cheats
+	(WIDGET *)(&buttons[BTN_GFXMENU           ]), // Graphics
+	(WIDGET *)(&buttons[BTN_ENGMENU           ]), // PC/3DO
+	(WIDGET *)(&buttons[BTN_VISMENU           ]), // Visuals
+	(WIDGET *)(&buttons[BTN_SNDMENU           ]), // Sound
+	(WIDGET *)(&buttons[BTN_MUSMENU           ]), // Music
+	(WIDGET *)(&buttons[BTN_KEYMENU           ]), // Controls
+	(WIDGET *)(&buttons[BTN_QOLMENU           ]), // Quality of Life
+	(WIDGET *)(&buttons[BTN_ADVMENU           ]), // Advanced
+	(WIDGET *)(&buttons[BTN_CHTMENU           ]), // Cheats
+	(WIDGET *)(&buttons[BTN_ACCESSIBILITY_MENU]), // Accessibility Menu
 
 	(WIDGET *)(&labels [LABEL_SPACER ]), // Spacer
 	(WIDGET *)(&buttons[BTN_QUITSETUP]), // Quit Setup Menu
@@ -211,6 +211,7 @@ static WIDGET *graphics_widgets[] = {
 	(WIDGET *)(&choices    [CHOICE_SCALER    ]), // Scaler
 	(WIDGET *)(&choices    [CHOICE_SCANLINE  ]), // Scanlines
 	(WIDGET *)(&choices    [CHOICE_SHOWFPS   ]), // Show FPS
+	(WIDGET *)(&choices    [CHOICE_SCRSHOTS  ]), // Screenshot options
 
 	(WIDGET *)(&labels     [LABEL_SPACER     ]), // Spacer
 	(WIDGET *)(&buttons    [BTN_QUITSUBMENU  ]), // Exit to Menu
@@ -288,8 +289,6 @@ static WIDGET *music_widgets[] = {
 	NULL };
 
 static WIDGET *cheat_widgets[] = {
-	(WIDGET *)(&buttons[BTN_DEVMENU        ]), // Devices Menu
-	(WIDGET *)(&buttons[BTN_UPGMENU        ]), // Upgrades Menu
 	(WIDGET *)(&choices[CHOICE_CHEATING    ]), // JMS: cheatMode on/off
 	(WIDGET *)(&choices[CHOICE_CHDECLEAN   ]), // Kohr-Ah DeCleansing mode
 	(WIDGET *)(&choices[CHOICE_CHGODMODE   ]), // Precursor Mode
@@ -310,6 +309,8 @@ static WIDGET *keyconfig_widgets[] = {
 	(WIDGET *)(&choices[CHOICE_INPDEVICE ]), // Control Display
 	(WIDGET *)(&choices[CHOICE_DIRJOYP1  ]), // Directional Joystick P1
 	(WIDGET *)(&choices[CHOICE_DIRJOYP2  ]), // Directional Joystick P2
+	(WIDGET *)(&choices[CHOICE_MOUSEINPUT]), // Mouse Input
+	(WIDGET *)(&choices[CHOICE_BATMOUSE  ]), // Battle Mouse Input
 
 	(WIDGET *)(&labels [LABEL_SPACER      ]), // Spacer
 	(WIDGET *)(&labels [LABEL_KEYSTOOLTIP ]), // "To view or edit..."
@@ -317,7 +318,7 @@ static WIDGET *keyconfig_widgets[] = {
 	(WIDGET *)(&buttons[BTN_EDITMENUKEYS  ]), // Edit Menu Controls
 	(WIDGET *)(&buttons[BTN_EDIT_DEADZONES]), // Edit Axis Deadzones
 
-	(WIDGET *)(&labels[LABEL_SPACER]), // Spacer
+	(WIDGET *)(&labels [LABEL_SPACER     ]), // Spacer
 	(WIDGET *)(&buttons[BTN_QUITSUBMENU  ]), // Exit to Menu
 	NULL };
 
@@ -405,56 +406,6 @@ static WIDGET *editkeys_widgets[] = {
 	(WIDGET *)(&buttons[BTN_PREVMENU]), // Previous menu
 	NULL };
 
-static WIDGET *devices_widgets[] = {
-	(WIDGET *)(&choices[CHOICE_DEVSPAWNER]), // Portal Spawner
-	(WIDGET *)(&choices[CHOICE_DEVPET    ]), // Talking Pet
-	(WIDGET *)(&choices[CHOICE_DEVBOMB   ]), // Utwig Bomb
-	(WIDGET *)(&choices[CHOICE_DEVSUN    ]), // Sun Device
-	(WIDGET *)(&choices[CHOICE_DEVSPHERE ]), // Rosy Sphere
-	(WIDGET *)(&choices[CHOICE_DEVHELIX  ]), // Aqua Helix
-	(WIDGET *)(&choices[CHOICE_DEVSPINDLE]), // Clear Spindle
-	(WIDGET *)(&choices[CHOICE_DEVULTRON0]), // Ultron (Broken)
-	(WIDGET *)(&choices[CHOICE_DEVULTRON1]), // Ultron (Semi-Broken)
-	(WIDGET *)(&choices[CHOICE_DEVULTRON2]), // Ultron (Semi-Fixed)
-	(WIDGET *)(&choices[CHOICE_DEVULTRON3]), // Ultron (Fixed)
-	(WIDGET *)(&choices[CHOICE_DEVMAIDENS]), // Shofixti Maidens
-	(WIDGET *)(&choices[CHOICE_DEVCASTER0]), // Umgah Caster
-	(WIDGET *)(&choices[CHOICE_DEVCASTER1]), // Burvixese Caster
-	(WIDGET *)(&choices[CHOICE_DEVSHIELD ]), // Taalo Shield
-	(WIDGET *)(&choices[CHOICE_DEVEGGCS0 ]), // Egg Case 01
-	(WIDGET *)(&choices[CHOICE_DEVEGGCS1 ]), // Egg Case 02
-	(WIDGET *)(&choices[CHOICE_DEVEGGCS2 ]), // Egg Case 03
-	(WIDGET *)(&choices[CHOICE_DEVSHUTTLE]), // Syreen Shuttle
-	(WIDGET *)(&choices[CHOICE_DEVBEAST  ]), // VUX Beast
-	(WIDGET *)(&choices[CHOICE_DEVSLYCODE]), // Slylandro Destruct
-	(WIDGET *)(&choices[CHOICE_DEVWARPPOD]), // Ur-Quan Warp Pod
-	(WIDGET *)(&choices[CHOICE_DEVTRIDENT]), // Wimbli's Trident
-	(WIDGET *)(&choices[CHOICE_DEVROD    ]), // Glowing Rod
-	(WIDGET *)(&choices[CHOICE_DEVLUNBASE]), // Lunar Base
-
-	(WIDGET *)(&labels [LABEL_SPACER     ]), // Spacer
-	(WIDGET *)(&buttons[BTN_CHTPREV      ]), // Back to Cheats
-	NULL };
-
-static WIDGET *upgrades_widgets[] = {
-	(WIDGET *)(&choices[CHOICE_UPGLANDERSPD]), // Lander Speed
-	(WIDGET *)(&choices[CHOICE_UPGLANDERCRG]), // Lander Cargo
-	(WIDGET *)(&choices[CHOICE_UPGLANDERFRE]), // Lander Rapid Fire
-	(WIDGET *)(&choices[CHOICE_UPGLANDERBSH]), // Lander Bio Shield
-	(WIDGET *)(&choices[CHOICE_UPGLANDERQSH]), // Lander Quake Shield
-	(WIDGET *)(&choices[CHOICE_UPGLANDERLSH]), // Lander Lightning Shield
-	(WIDGET *)(&choices[CHOICE_UPGLANDERHSH]), // Lander Heat Shield
-	(WIDGET *)(&choices[CHOICE_MODPOINTDEF ]), // Point Defense Module
-	(WIDGET *)(&choices[CHOICE_MODFUSBLAST ]), // Fusion Blaster Module
-	(WIDGET *)(&choices[CHOICE_MODFUELTANK ]), // Hi-Eff Fuel Module
-	(WIDGET *)(&choices[CHOICE_MODTRACKING ]), // Tracking Module
-	(WIDGET *)(&choices[CHOICE_MODHELLBORE ]), // Hellbore Cannon Module
-	(WIDGET *)(&choices[CHOICE_MODFURNACE  ]), // Shiva Furnace Module
-
-	(WIDGET *)(&labels [LABEL_SPACER       ]), // Spacer
-	(WIDGET *)(&buttons[BTN_CHTPREV        ]), // Back to Cheats
-	NULL };
-
 static WIDGET *editmenukeys_widgets[] = {
 	(WIDGET *)(&labels[LABEL_TAPTOOLTIP]), // "Press return to..."
 	(WIDGET *)(&labels[LABEL_SPACER    ]), // Spacer
@@ -486,9 +437,15 @@ static WIDGET *editmenukeys_widgets[] = {
 	(WIDGET *)(&menucontrols[MENUCONTROL_SCREENSHOT]),
 	(WIDGET *)(&menucontrols[MENUCONTROL_QUICKSAVE ]),
 	(WIDGET *)(&menucontrols[MENUCONTROL_QUICKLOAD ]),
+	(WIDGET *)(&menucontrols[MENUCONTROL_IMGUI     ]),
 	(WIDGET *)(&menucontrols[MENUCONTROL_DEBUG2    ]),
 	(WIDGET *)(&menucontrols[MENUCONTROL_DEBUG3    ]),
 	(WIDGET *)(&menucontrols[MENUCONTROL_DEBUG4    ]),
+	(WIDGET *)(&menucontrols[MENUCONTROL_MOUSELEFT    ]),
+	(WIDGET *)(&menucontrols[MENUCONTROL_MOUSERIGHT    ]),
+	(WIDGET *)(&menucontrols[MENUCONTROL_MOUSEMIDDLE    ]),
+	(WIDGET *)(&menucontrols[MENUCONTROL_MWHEELUP  ]),
+	(WIDGET *)(&menucontrols[MENUCONTROL_MWHEELDOWN]),
 
 	(WIDGET *)(&labels [LABEL_SPACER        ]), // Spacer
 	(WIDGET *)(&buttons[BTN_LOADDEFMENUBINDS]), // Load Defaults
@@ -506,7 +463,20 @@ static WIDGET *editdeadzone_widgets[] = {
 	(WIDGET *)(&sliders[SLIDER_DEADZONE_03]), // Player 2 Right Stick Deadzone
 
 	(WIDGET *)(&labels [LABEL_SPACER]), // Spacer
+	(WIDGET *)(&labels [LABEL_SPACER]), // Spacer
+	(WIDGET *)(&labels [LABEL_SPACER]), // Spacers for deadzone visualizer
+	(WIDGET *)(&labels [LABEL_SPACER]), // Spacer
+	(WIDGET *)(&labels [LABEL_SPACER]), // Spacer
 	(WIDGET *)(&buttons[BTN_PREVMENU]), // Previous menu
+	NULL };
+
+static WIDGET *accessibility_widgets[] = {
+	(WIDGET *)(&labels [LABEL_IP           ]), // IP Label
+	(WIDGET *)(&choices[CHOICE_HIVISORBITS ]), // Brightened orbits
+	(WIDGET *)(&choices[CHOICE_HIVISPLANETS]), // Circled Planets
+
+	(WIDGET *)(&labels [LABEL_SPACER   ]), // Spacer
+	(WIDGET *)(&buttons[BTN_QUITSUBMENU]), // Exit to Menu
 	NULL };
 
 static const struct
@@ -527,10 +497,9 @@ menu_defs[] =
 	{music_widgets, 8},
 	{visual_widgets, 9},
 	{qol_widgets, 10},
-	{devices_widgets, 11},
-	{upgrades_widgets, 12},
-	{editmenukeys_widgets, 13},
-	{editdeadzone_widgets, 14},
+	{editmenukeys_widgets, 11},
+	{editdeadzone_widgets, 12},
+	{accessibility_widgets, 13},
 	{NULL, 0}
 };
 
@@ -721,32 +690,6 @@ do_qol (WIDGET *self, int event)
 	return FALSE;
 }
 
-static int
-do_devices (WIDGET *self, int event)
-{
-	if (event == WIDGET_EVENT_SELECT)
-	{
-		next = (WIDGET *)(&menus[MENU_DEVICES]);
-		(*next->receiveFocus) (next, WIDGET_EVENT_DOWN);
-		return TRUE;
-	}
-	(void)self;
-	return FALSE;
-}
-
-static int
-do_upgrades (WIDGET *self, int event)
-{
-	if (event == WIDGET_EVENT_SELECT)
-	{
-		next = (WIDGET *)(&menus[MENU_UPGRADES]);
-		(*next->receiveFocus) (next, WIDGET_EVENT_DOWN);
-		return TRUE;
-	}
-	(void)self;
-	return FALSE;
-}
-
 static void
 populate_editkeys (int templat)
 {
@@ -793,6 +736,19 @@ do_deadzones (WIDGET *self, int event)
 	return FALSE;
 }
 
+static int
+do_accessibility (WIDGET *self, int event)
+{
+	if (event == WIDGET_EVENT_SELECT)
+	{
+		next = (WIDGET *)(&menus[MENU_ACCESSIBILITY]);
+		(*next->receiveFocus) (next, WIDGET_EVENT_DOWN);
+		return TRUE;
+	}
+	(void)self;
+	return FALSE;
+}
+
 static void
 change_template (WIDGET_CHOICE *self, int oldval)
 {
@@ -815,8 +771,7 @@ SaveMenuBindings (void)
 		return;
 	}
 
-	uio_fprintf (f,
-			"# Custom menu control bindings generated by Setup Menu\n\n");
+	uio_fprintf (f, "# Custom menu control bindings\n\n");
 
 	for (i = 0; i < MENUCONTROL_COUNT; i++)
 	{
@@ -827,14 +782,12 @@ SaveMenuBindings (void)
 		{
 			g = &curr_bindings[i].binding[j];
 
-			if (g->type != VCONTROL_NONE)
-			{
-				VControl_DumpGesture (g_str, sizeof (g_str), g);
-				uio_fprintf (f, "%s.%d = STRING:%s\n", menu_res_names[i],
-						j + 1, g_str);
-			}
-			else
-				uio_fprintf (f, "%s.%d =\n", menu_res_names[i], j + 1);
+			if (g->type == VCONTROL_NONE)
+				continue;
+
+			VControl_DumpGesture (g_str, sizeof (g_str), g);
+			uio_fprintf (f, "%s.%d = STRING:%s\n", menu_res_names[i],
+					j + 1, g_str);
 		}
 	}
 
@@ -1166,8 +1119,10 @@ change_scaling (WIDGET_CHOICE *self, int *NewWidth, int *NewHeight)
 		}
 	}
 
-	SavedWidth = inBounds(*NewWidth, 320, 1920);
-	SavedHeight = inBounds(*NewHeight, 200, 1400);
+	SavedWidth = *NewWidth;
+	SavedHeight = *NewHeight;
+
+	TFB_SetWindowSize (SavedWidth, SavedHeight);
 
 	PutIntOpt ((int *)(&loresBlowupScale), (int *)(&self->selected),
 			"config.loresBlowupScale", FALSE);
@@ -1262,7 +1217,7 @@ process_graphics_options (WIDGET_CHOICE *self, int OldVal)
 			break;
 		case CHOICE_ASPRATIO:
 			optKeepAspectRatio = self->selected;
-			res_PutBoolean ("config.keepaspectratio", self->selected);
+			res_PutInteger ("config.keepaspectratio", self->selected);
 			break;
 		case CHOICE_RESOLUTION:
 			change_scaling (self, &NewWidth, &NewHeight);
@@ -1272,17 +1227,6 @@ process_graphics_options (WIDGET_CHOICE *self, int OldVal)
 			return;
 	}
 
-	if (optKeepAspectRatio)
-	{
-		float threshold = 0.75f;
-		float ratio = (float)NewHeight / (float)NewWidth;
-
-		if (ratio > threshold) // screen is narrower than 4:3
-			NewWidth = NewHeight / threshold;
-		else if (ratio < threshold) // screen is wider than 4:3
-			NewHeight = NewWidth * threshold;
-	}
-
 	if (NewWidth != WindowWidth || NewHeight != WindowHeight ||
 			NewGfxFlags != GfxFlags || NewGfxDriver != GraphicsDriver)
 	{
@@ -1290,7 +1234,9 @@ process_graphics_options (WIDGET_CHOICE *self, int OldVal)
 			NewGfxFlags &= ~TFB_GFXFLAGS_EX_FULLSCREEN;
 
 		TFB_DrawScreen_ReinitVideo (NewGfxDriver, NewGfxFlags,
-			NewWidth, NewHeight);		
+			NewWidth, NewHeight);
+
+		TFB_SetWindowSize (NewWidth, NewHeight);
 	}
 
 	FlushInput ();
@@ -1335,30 +1281,18 @@ change_res (WIDGET_TEXTENTRY *self)
 		return;
 	}
 
-	NewWidth = inBounds(NewWidth, 320, 1920);
-	NewHeight = inBounds(NewHeight, 200, 1440);
-
 	SavedWidth = NewWidth;
 	SavedHeight = NewHeight;
-
-	if (optKeepAspectRatio)
-	{
-		float threshold = 0.75f;
-		float ratio = (float)NewHeight / (float)NewWidth;
-
-		if (ratio > threshold) // screen is narrower than 4:3
-			NewWidth = NewHeight / threshold;
-		else if (ratio < threshold) // screen is wider than 4:3
-			NewHeight = NewWidth * threshold;
-	}
 	
-	if (NewWidth != WindowWidth || NewHeight != WindowHeight)
+	if (SavedWidth != WindowWidth || SavedHeight != WindowHeight)
 	{
 		if (isExclusive)
 			NewGfxFlags &= ~TFB_GFXFLAGS_EX_FULLSCREEN;
 
 		TFB_DrawScreen_ReinitVideo (GraphicsDriver, GfxFlags,
-			NewWidth, NewHeight);
+				SavedWidth, SavedHeight);
+
+		TFB_SetWindowSize (SavedWidth, SavedHeight);
 	}
 	else
 		return;
@@ -1366,7 +1300,7 @@ change_res (WIDGET_TEXTENTRY *self)
 	if (NewGfxFlags != GfxFlags)
 		GfxFlags = NewGfxFlags;
 
-	FlushInput ();	
+	FlushInput ();
 
 	if (isExclusive)
 	{	// needed twice to reinitialize Exclusive Full Screen after a 
@@ -1375,13 +1309,6 @@ change_res (WIDGET_TEXTENTRY *self)
 		TFB_DrawScreen_ReinitVideo (GraphicsDriver, GfxFlags,
 				WindowWidth, WindowHeight);
 	}
-
-	/*if (res_check(NewWidth, NewHeight))
-	{
-		choices[CHOICE_RESOLUTION].selected = (NewWidth / 320) - 1;
-	}
-	else
-		choices[CHOICE_RESOLUTION].selected = 6;*/
 
 	populate_res();
 
@@ -1394,7 +1321,7 @@ change_res (WIDGET_TEXTENTRY *self)
 #define NUM_STEPS 20
 #define X_STEP (SCREEN_WIDTH / NUM_STEPS)
 #define Y_STEP (SCREEN_HEIGHT / NUM_STEPS)
-#define MENU_FRAME_RATE (ONE_SECOND / 20)
+#define MENU_FRAME_RATE (ONE_SECOND / 60)
 
 #define DEVICE_START 87
 #define UPGRADE_START 112
@@ -1403,7 +1330,6 @@ static void
 SetDefaults (void)
 {
 	GLOBALOPTS opts;
-	BYTE i;
 	
 	GetGlobalOptions (&opts);
 	choices[CHOICE_GRAPHICS     ].selected = opts.screenResolution;
@@ -1501,24 +1427,13 @@ SetDefaults (void)
 	choices[CHOICE_FLEETPOINT   ].selected = opts.fleetPointSys;
 	choices[CHOICE_HSCOLOR      ].selected = opts.hyperSpaceColor;
 	choices[CHOICE_DIRJOYP2     ].selected = opts.dirJoy[1];
-
-	// Devices
-	for (i = DEVICE_START; i < DEVICE_START
-			+ ARRAY_SIZE (opts.deviceArray); i++)
-	{
-		choices[i].selected = opts.deviceArray[i - DEVICE_START];
-	}
-
-	for (i = UPGRADE_START; i < UPGRADE_START + NUM_UPGRADES; i++)
-	{
-		choices[i].selected = opts.upgradeArray[i - UPGRADE_START];
-	}
-
-	// Next choice should be choices[CHOICE_SHIPSEED]
-	choices[CHOICE_SHIPSEED  ].selected = opts.shipSeed;
-	choices[CHOICE_SHIPSTORE ].selected = opts.shipStore;
-	choices[CHOICE_CAPTNAMES ].selected = opts.captainNames;
-	choices[CHOICE_DOSMENUS  ].selected = opts.dosMenus;
+	choices[CHOICE_SHIPSEED     ].selected = opts.shipSeed;
+	choices[CHOICE_SHIPSTORE    ].selected = opts.shipStore;
+	choices[CHOICE_CAPTNAMES    ].selected = opts.captainNames;
+	choices[CHOICE_DOSMENUS     ].selected = opts.dosMenus;
+	choices[CHOICE_MOUSEINPUT   ].selected = opts.mouseInput;
+	choices[CHOICE_BATMOUSE     ].selected = opts.battleMouse;
+	choices[CHOICE_SCRSHOTS     ].selected = opts.screenShots;
 
 	sliders[SLIDER_MUSVOLUME  ].value = opts.musicvol;
 	sliders[SLIDER_SFXVOLUME  ].value = opts.sfxvol;
@@ -1535,7 +1450,6 @@ static void
 PropagateResults (void)
 {
 	GLOBALOPTS opts;
-	BYTE i;
 
 	opts.screenResolution = choices[CHOICE_GRAPHICS     ].selected;
 	opts.driver =           choices[CHOICE_FRBUFFER     ].selected;
@@ -1631,23 +1545,15 @@ PropagateResults (void)
 	opts.fleetPointSys =    choices[CHOICE_FLEETPOINT   ].selected;
 	opts.hyperSpaceColor =  choices[CHOICE_HSCOLOR      ].selected;
 	opts.dirJoy[1] =        choices[CHOICE_DIRJOYP2     ].selected;
-
-	// Devices
-	for (i = DEVICE_START;
-			i < DEVICE_START + ARRAY_SIZE (opts.deviceArray); i++)
-	{
-		opts.deviceArray[i - DEVICE_START] = choices[i].selected;
-	}
-
-	for (i = UPGRADE_START; i < UPGRADE_START + NUM_UPGRADES; i++)
-	{
-		opts.upgradeArray[i - UPGRADE_START] = choices[i].selected;
-	}
-
-	opts.shipSeed = choices[CHOICE_SHIPSEED].selected;
-	opts.shipStore = choices[CHOICE_SHIPSTORE].selected;
-	opts.captainNames = choices[CHOICE_CAPTNAMES].selected;
-	opts.dosMenus = choices[CHOICE_DOSMENUS].selected;
+	opts.shipSeed =          choices[CHOICE_SHIPSEED    ].selected;
+	opts.shipStore =         choices[CHOICE_SHIPSTORE   ].selected;
+	opts.captainNames =      choices[CHOICE_CAPTNAMES   ].selected;
+	opts.dosMenus =          choices[CHOICE_DOSMENUS    ].selected;
+	opts.mouseInput =        choices[CHOICE_MOUSEINPUT  ].selected;
+	opts.battleMouse =       choices[CHOICE_BATMOUSE    ].selected;
+	opts.screenShots =       choices[CHOICE_SCRSHOTS    ].selected;
+	opts.highVisOrbits =     choices[CHOICE_HIVISORBITS ].selected;
+	opts.highVisPlanets =    choices[CHOICE_HIVISPLANETS].selected;
 
 	opts.musicvol   = sliders[SLIDER_MUSVOLUME ].value;
 	opts.sfxvol     = sliders[SLIDER_SFXVOLUME ].value;
@@ -1666,6 +1572,7 @@ PropagateResults (void)
 static BOOLEAN
 DoSetupMenu (SETUP_MENU_STATE *pInputState)
 {
+	static BOOLEAN clicked_in = FALSE;
 	/* Cancel any presses of the Pause key. */
 	GamePaused = FALSE;
 
@@ -1700,6 +1607,109 @@ DoSetupMenu (SETUP_MENU_STATE *pInputState)
 
 	UnbatchGraphics ();
 
+	if (current && current->tag == WIDGET_TYPE_MENU_SCREEN)
+	{
+		WIDGET_MENU_SCREEN *menu = (WIDGET_MENU_SCREEN *)current;
+
+		//if (menu->highlighted >= 0
+		//		&& menu->highlighted < menu->num_children)
+		//{
+		//	WIDGET *highlighted_widget = menu->child[menu->highlighted];
+		//}
+
+		if (optMouseInput)
+		{
+			if (clicked_in)
+			{
+				RECT r = menu->widget_rects[menu->highlighted];
+
+				r.corner.x -= RES_SCALE (2);
+				r.corner.y -= RES_SCALE (1);
+				r.extent.width += RES_SCALE (4);
+				r.extent.height += RES_SCALE (2);
+
+				SetContextForeGroundColor (BRIGHT_GREEN_COLOR);
+				DrawRectangle (&r, IS_HD);
+			}
+
+			if (SetMouseContext (ScreenContext))
+			{
+				int i;
+				int cursor = CURSOR_POINTER;
+				BYTE hovered_item = menu->highlighted;
+
+				if (!clicked_in)
+				{
+					for (i = 0; i < menu->num_children; i++)
+					{
+						WIDGET *child = menu->child[i];
+
+						if (child->tag == WIDGET_TYPE_LABEL)
+							continue;
+
+						if (MouseInRect (menu->widget_rects[i]))
+						{
+							hovered_item = i;
+							cursor = CURSOR_POINTER_HILITE;
+							break;
+						}
+					}
+
+					if (MouseButton (MOUSE_RGT))
+						Widget_Event (WIDGET_EVENT_CANCEL);
+				}
+				else
+				{
+					WIDGET *child = menu->child[hovered_item];
+
+					if (MouseButton (MOUSE_LFT))
+					{
+						FlushInput ();
+						child->handleEvent (child, WIDGET_EVENT_SELECT);
+						clicked_in = 0;
+					}
+					if (MouseButton (MOUSE_RGT))
+						clicked_in = 0;
+				}
+
+				if (hovered_item != menu->highlighted)
+				{
+					WIDGET *child = menu->child[hovered_item];
+
+					if (child->tag != WIDGET_TYPE_LABEL)
+					{
+						child->receiveFocus (child, WIDGET_EVENT_DOWN);
+						menu->highlighted = hovered_item;
+
+						PlayMenuSound (MENU_SOUND_MOVE);
+					}
+				}
+
+				if (CtxMouseClicker (menu->widget_rects[hovered_item]))
+				{
+					WIDGET *child = menu->child[hovered_item];
+
+					switch (child->tag)
+					{
+					case WIDGET_TYPE_CHOICE:
+					case WIDGET_TYPE_SLIDER:
+					case WIDGET_TYPE_CONTROLENTRY:
+					case WIDGET_TYPE_MENUCONTROLENTRY:
+						clicked_in = 1;
+						break;
+					case WIDGET_TYPE_BUTTON:
+					case WIDGET_TYPE_TEXTENTRY:
+					default:
+						child->handleEvent (child, WIDGET_EVENT_SELECT);
+						break;
+					}
+				}
+
+				UQM_SetCursor (cursor);
+			}
+		}
+	}
+
 	if (PulsedInputState.menu[KEY_MENU_UP])
 	{
 		Widget_Event (WIDGET_EVENT_UP);
@@ -1708,31 +1718,43 @@ DoSetupMenu (SETUP_MENU_STATE *pInputState)
 	{
 		Widget_Event (WIDGET_EVENT_DOWN);
 	}
-	else if (PulsedInputState.menu[KEY_MENU_LEFT])
+	else if (!clicked_in && PulsedInputState.menu[MOUSE_WHEEL_UP])
+	{
+		Widget_Event (WIDGET_EVENT_PAGE_UP);
+	}
+	else if (!clicked_in && PulsedInputState.menu[MOUSE_WHEEL_DOWN])
+	{
+		Widget_Event (WIDGET_EVENT_PAGE_DOWN);
+	}
+	else if (PulsedInputState.menu[KEY_MENU_LEFT]
+			|| (clicked_in && PulsedInputState.menu[MOUSE_WHEEL_DOWN]))
 	{
 		Widget_Event (WIDGET_EVENT_LEFT);
 	}
-	else if (PulsedInputState.menu[KEY_MENU_RIGHT])
+	else if (PulsedInputState.menu[KEY_MENU_RIGHT]
+			|| (clicked_in && PulsedInputState.menu[MOUSE_WHEEL_UP]))
 	{
 		Widget_Event (WIDGET_EVENT_RIGHT);
 	}
 	if (PulsedInputState.menu[KEY_MENU_SELECT])
 	{
+		clicked_in = 0;
 		Widget_Event (WIDGET_EVENT_SELECT);
 	}
 	if (PulsedInputState.menu[KEY_MENU_CANCEL])
 	{
+		clicked_in = 0;
 		Widget_Event (WIDGET_EVENT_CANCEL);
 	}
 	if (PulsedInputState.menu[KEY_MENU_DELETE])
 	{
+		clicked_in = 0;
 		Widget_Event (WIDGET_EVENT_DELETE);
 	}
 
 	SleepThreadUntil (pInputState->NextTime + MENU_FRAME_RATE);
 	pInputState->NextTime = GetTimeCounter ();
-	return !((GLOBAL (CurrentActivity) & CHECK_ABORT) || 
-		 (next == NULL));
+	return !((GLOBAL (CurrentActivity) & CHECK_ABORT) || (next == NULL));
 }
 
 static void
@@ -1948,13 +1970,13 @@ gamma_DrawValue (WIDGET_SLIDER *self, int x, int y)
 static inline int
 deadzoneToSlider (int deadzone)
 {
-	return (deadzone * 100) / MAX_DEADZONE;
+	return (deadzone * 100) / AXIS_MAX;
 }
 
 static inline int
 sliderToDeadzone (int value)
 {
-	return (value * MAX_DEADZONE) / 100;
+	return (value * AXIS_MAX) / 100;
 }
 
 static void
@@ -2001,7 +2023,8 @@ rebind_control (WIDGET_CONTROLENTRY *widget)
 {
 	int templat = choices[CHOICE_KBLAYOUT].selected;
 	int control = widget->controlindex;
-	int index = widget->highlighted;
+	int index = widget->highlighted +
+			(widget->current_page * WIDGET_CONTROL_COLUMNS);
 
 	FlushInput ();
 	DrawLabelAsWindow (&labels[LABEL_PRESSTOEDIT], NULL);
@@ -2015,7 +2038,8 @@ clear_control (WIDGET_CONTROLENTRY *widget)
 {
 	int templat = choices[CHOICE_KBLAYOUT].selected;
 	int control = widget->controlindex;
-	int index = widget->highlighted;
+	int index = widget->highlighted +
+			(widget->current_page * WIDGET_CONTROL_COLUMNS);
 
 	RemoveInputState (templat, control, index);
 	populate_editkeys (templat);
@@ -2038,6 +2062,14 @@ VControl_GestureEqual (VCONTROL_GESTURE *a, VCONTROL_GESTURE *b)
 		return (a->gesture.axis.port == b->gesture.axis.port &&
 				a->gesture.axis.index == b->gesture.axis.index &&
 				a->gesture.axis.polarity == b->gesture.axis.polarity);
+
+	case VCONTROL_MOUSEBUTTON:
+		return a->gesture.mouse_button.button ==
+				b->gesture.mouse_button.button;
+	case VCONTROL_MOUSEWHEEL:
+		return a->gesture.mouse_wheel.direction ==
+				b->gesture.mouse_wheel.direction;
+
 	default:
 		return FALSE;
 	}
@@ -2128,7 +2160,7 @@ rebind_menu_control (WIDGET_MENUCONTROLENTRY *widget)
 	int index = widget->controlindex;
 	int active = widget->highlighted;
 	int page = widget->current_page;
-	int slot = (page * 2) + active;
+	int slot = (page * WIDGET_CONTROL_COLUMNS) + active;
 	int *vec = (int *)&menu_vec[index];
 
 	FlushInput ();
@@ -2178,7 +2210,7 @@ clear_menu_control (WIDGET_MENUCONTROLENTRY *widget)
 	int index = widget->controlindex;
 	int active = widget->highlighted;
 	int page = widget->current_page;
-	int slot = (page * 2) + active;
+	int slot = (page * WIDGET_CONTROL_COLUMNS) + active;
 	int *target = (int *)&menu_vec[index];
 	VCONTROL_GESTURE *g = &curr_bindings[index].binding[slot];
 
@@ -2264,6 +2296,8 @@ init_widgets (void)
 		menus[i].num_children = count_widgets (menu_defs[i].widgets);
 		menus[i].child = menu_defs[i].widgets;
 		menus[i].highlighted = 0;
+		menus[i].widget_rects = NULL;
+		menus[i].index = i;
 	}
 	if (menu_defs[i].widgets != NULL)
 	{
@@ -2404,6 +2438,7 @@ init_widgets (void)
 		sliders[i].tooltip[1] = "";
 		sliders[i].tooltip[2] = "";
 		sliders[i].onChange = NULL;
+		sliders[i].index = i;
 	}
 	sliders[SLIDER_MUSVOLUME ].onChange = adjustMusic;
 	sliders[SLIDER_SFXVOLUME ].onChange = adjustSFX;
@@ -2737,6 +2772,15 @@ clean_up_widgets (void)
 		}
 	}
 
+	for (i = 0; i < MENU_COUNT; i++)
+	{
+		if (menus[i].widget_rects)
+		{
+			HFree (menus[i].widget_rects);
+			menus[i].widget_rects = NULL;
+		}
+	}
+
 	/* Clear out the master tables */
 	
 	if (SetupTab)
@@ -2797,7 +2841,7 @@ SetupMenu (void)
 	InSetupMenu = FALSE;
 
 	SetMenuSounds (MENU_SOUND_UP | MENU_SOUND_DOWN,
-						MENU_SOUND_SELECT);
+			MENU_SOUND_SELECT);
 }
 
 void
@@ -2805,7 +2849,6 @@ GetGlobalOptions (GLOBALOPTS *opts)
 {
 	bool whichBound;
 	int flags;
-	BYTE i;
 
 /*
  *		Graphics options
@@ -3019,6 +3062,11 @@ GetGlobalOptions (GLOBALOPTS *opts)
 
 	opts->player1 = PlayerControls[0];
 	opts->player2 = PlayerControls[1];
+	opts->mouseInput = optMouseInput;
+	opts->battleMouse = optBattleMouse;
+	opts->screenShots = optScreenShots;
+	opts->highVisOrbits = optHighVisOrbits;
+	opts->highVisPlanets = optHighVisPlanets;
 
 	// QoL
 	opts->scatterElements = optScatterElements;
@@ -3041,18 +3089,41 @@ GetGlobalOptions (GLOBALOPTS *opts)
 	opts->noHQEncounters = optNoHQEncounters;
 	opts->deCleansing = optDeCleansing;
 	opts->meleeObstacles = optMeleeObstacles;
+}
 
-	// Devices
-	for (i = 0; i < NUM_DEVICES; i++)
+void 
+FullReload ()
+{
+	int w = WindowWidth;
+	int h = WindowHeight;
+
+	SleepThreadUntil (FadeScreen (FadeAllToBlack, ONE_SECOND / 2));
+
+	ResetOffset ();
+
+	RESOLUTION_FACTOR = resolutionFactor;
+	CanvasWidth = 320 << resolutionFactor;
+	CanvasHeight = DOS_BOOL (240, 200) << resolutionFactor;
+
+	if (choices[CHOICE_RESOLUTION].selected != 6)
 	{
-		opts->deviceArray[i] = optDeviceArray[i];
+		h = DOS_BOOL (240, 200) * (loresBlowupScale + 1);
+		SavedHeight = h;
+		res_PutInteger ("config.resheight", SavedHeight);
 	}
 
-	// Upgrades
-	for (i = 0; i < NUM_UPGRADES; i++)
-	{
-		opts->upgradeArray[i] = optUpgradeArray[i];
-	}
+	log_add (log_Debug, "ScreenWidth:%d, ScreenHeight:%d, "
+		"Wactual:%d, Hactual:%d", CanvasWidth, CanvasHeight,
+		w, h);
+
+	// These solve the context problem that plagued the setupmenu
+	// when changing to higher resolution.
+	TFB_BBox_Reset ();
+	TFB_BBox_Init (CanvasWidth, CanvasHeight);
+
+	TFB_DrawScreen_ReinitVideo (GraphicsDriver, GfxFlags, w, h);
+
+	Reload ();
 }
 
 void
@@ -3061,7 +3132,6 @@ SetGlobalOptions (GLOBALOPTS *opts)
 	int NewSndFlags = 0;
 	int resFactor = resolutionFactor;
 	int newFactor;
-	BYTE i;
 
 /*
  *		Graphics options
@@ -3099,8 +3169,6 @@ SetGlobalOptions (GLOBALOPTS *opts)
 		PutIntOpt ((int *)&optWindowType, (int *)&opts->windowType,
 				"mm.windowType", TRUE);
 	}
-
-	//PutBoolOpt (&optKeepAspectRatio, &opts->keepaspect, "config.keepaspectratio", FALSE);
 
 	// Avoid setting gamma when it is not necessary
 	if (optGamma != 1.0f || sliderToGamma (opts->gamma) != 1.0f)
@@ -3252,7 +3320,7 @@ SetGlobalOptions (GLOBALOPTS *opts)
 	PutBoolOpt (&optTexturedPlanets, &opts->texturedPlanets, "mm.texturedPlanets", FALSE);
 	
 	// Orbit
-	PutConsOpt (&optLanderHold, &opts->landerHold, "mm.landerHold", FALSE);
+	//PutConsOpt (&optLanderHold, &opts->landerHold, "mm.landerHold", FALSE);
 	PutBoolOpt (&optPartialPickup, &opts->partialPickup, "mm.partialPickup", FALSE);
 	PutIntOpt  (&optWhichCoarseScan, &opts->cscan, "config.iconicscan", FALSE);
 	PutBoolOpt (&optHazardColors, &opts->hazardColors, "mm.hazardColors", FALSE);
@@ -3304,7 +3372,17 @@ SetGlobalOptions (GLOBALOPTS *opts)
 	res_PutInteger ("mm.deadZoneLeftP2", DeadZoneLeftStick[1]);
 	res_PutInteger ("mm.deadZoneRightP2", DeadZoneRightStick[1]);
 
+	PutIntOpt (&optMouseInput, (int*)&opts->mouseInput, "mm.mouseInput", FALSE);
+
+	PutBoolOpt (&optBattleMouse, &opts->battleMouse, "mm.battleMouse", FALSE);
+
+	PutIntOpt (&optScreenShots, (int*)&opts->screenShots, "mm.screenShots", FALSE);
+
+	PutBoolOpt (&optHighVisOrbits, &opts->highVisOrbits, "mm.highVisOrbits", FALSE);
+	PutBoolOpt (&optHighVisPlanets, &opts->highVisPlanets, "mm.highVisPlanets", FALSE);
+
 	res_PutString ("keys.version", MM_BASE_VERSION_S);
+
 
 /*
  *		Cheats
@@ -3322,18 +3400,6 @@ SetGlobalOptions (GLOBALOPTS *opts)
 	PutBoolOpt (&optDeCleansing, &opts->deCleansing, "cheat.deCleansing", FALSE);
 	PutBoolOpt (&optMeleeObstacles, &opts->meleeObstacles, "cheat.meleeObstacles", FALSE);
 
-	// Devices
-	for (i = 0; i < NUM_DEVICES; i++)
-	{
-		optDeviceArray[i] = opts->deviceArray[i];
-	}
-
-	// Upgrades
-	for (i = 0; i < NUM_UPGRADES; i++)
-	{
-		optUpgradeArray[i] = opts->upgradeArray[i];
-	}
-
 	SaveResourceIndex (configDir, "uqm.cfg", "config.", TRUE);
 	SaveKeyConfiguration (configDir, "flight.cfg");
 	
@@ -3341,51 +3407,5 @@ SetGlobalOptions (GLOBALOPTS *opts)
 	SaveResourceIndex (configDir, "cheats.cfg", "cheat.", TRUE);
 
 	if (optRequiresReload)
-	{
-		int w = WindowWidth;
-		int h = WindowHeight;
-
-		SleepThreadUntil (FadeScreen (FadeAllToBlack, ONE_SECOND / 2));
-
-		FlushGraphics ();
-		UninitVideoPlayer ();
-
-		ResetOffset ();
-
-		RESOLUTION_FACTOR = resolutionFactor;
-		CanvasWidth = 320 << resolutionFactor;
-		CanvasHeight = DOS_BOOL (240, 200) << resolutionFactor;
-
-		if (choices[CHOICE_RESOLUTION].selected != 6) {
-			h = DOS_BOOL (240, 200) * (loresBlowupScale + 1);
-			SavedHeight = h;
-			res_PutInteger ("config.resheight", SavedHeight);
-		}
-
-		if (optKeepAspectRatio)
-		{
-			float threshold = 0.75f;
-			float ratio = (float)h / (float)w;
-
-			if (ratio > threshold) // screen is narrower than 4:3
-				w = h / threshold;
-			else if (ratio < threshold) // screen is wider than 4:3
-				h = w * threshold;
-		}
-
-		log_add (log_Debug, "ScreenWidth:%d, ScreenHeight:%d, "
-				"Wactual:%d, Hactual:%d", CanvasWidth, CanvasHeight,
-				w, h);
-
-		// These solve the context problem that plagued the setupmenu
-		// when changing to higher resolution.
-		TFB_BBox_Reset ();
-		TFB_BBox_Init (CanvasWidth, CanvasHeight);
-		FlushColorXForms ();
-
-		TFB_DrawScreen_ReinitVideo (GraphicsDriver, GfxFlags, w, h);
-		InitVideoPlayer (TRUE);
-
-		Reload ();
-	}
+		FullReload ();
 }

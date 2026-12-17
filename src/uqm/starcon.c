@@ -58,6 +58,7 @@
 #include <time.h>//required to use 'srand(time(NULL))'
 #include "sounds.h"
 #include "gameopt.h"
+#include "imgui/uqm_imgui.h"
 
 volatile int MainExited = FALSE;
 #ifdef DEBUG_SLEEP
@@ -155,10 +156,20 @@ ProcessUtilityKeys (void)
 				WindowWidth, WindowHeight);
 	}
 
-	if (ImmediateInputState.menu[KEY_SCREENSHOT])
+	if (optScreenShots && ImmediateInputState.menu[KEY_SCREENSHOT])
 	{
 		FlushInput ();
 		TFB_ScreenShot ();
+	}
+
+	if (ImmediateInputState.menu[KEY_IMGUI])
+	{
+		FlushInput ();
+		UQM_ImGui_ToggleMenu ();
+
+		// Redraws the screen when exiting ImGui to prevent screen freezes.
+		if (!menu_visible)
+			TFB_SwapBuffers (TFB_REDRAW_YES);
 	}
 
 #if defined(DEBUG) || defined(USE_DEBUG_KEY)
@@ -263,6 +274,7 @@ while (--ac > 0)
 
 	GLOBAL (CurrentActivity) = 0;
 	luaUqm_initState ();
+	luaUqm_buildGameStateBitMap ();
 	// show logo then splash and init the kernel in the meantime
 	if(!optSkipIntro)
 		Logo ();
@@ -272,18 +284,11 @@ while (--ac > 0)
 
 	SplashScreen (BackgroundInitKernel);
 
-#ifdef DEBUG
-	printf ("Set Seed Type: %s\n", SeedStr ());
-	printf ("Set Seed: %d\n", optCustomSeed);
-	printf ("Set Difficulty: %s\n", DIF_STR (optDifficulty));
-	printf ("Set Extended: %s\n", BOOL_STR (optExtended));
-	printf ("Set Nomad: %s\n\n", NOMAD_STR (optNomad));
-#endif
-	log_add (log_Info, "Set Seed Type: %s\n", SeedStr ());
-	log_add (log_Info, "Set Seed: %d\n", optCustomSeed);
-	log_add (log_Info, "Set Difficulty: %s\n", DIF_STR (optDifficulty));
-	log_add (log_Info, "Set Extended: %s\n", BOOL_STR (optExtended));
-	log_add (log_Info, "Set Nomad: %s\n\n", NOMAD_STR (optNomad));
+	log_add (log_Info, "\nSet Seed Type: %s", SeedStr ());
+	log_add (log_Info, "Set Seed: %d", optCustomSeed);
+	log_add (log_Info, "Set Difficulty: %s", DIF_STR (optDifficulty));
+	log_add (log_Info, "Set Extended: %s", BOOL_STR (optExtended));
+	log_add (log_Info, "Set Nomad: %s\n", NOMAD_STR (optNomad));
 
 //	OpenJournal ();
 	while (StartGame ())
@@ -306,23 +311,13 @@ while (--ac > 0)
 		// Debug info when starting a new game
 		if (LastActivity == (CHECK_LOAD | CHECK_RESTART))
 		{
-#ifdef DEBUG
-			printf ("New Game Seed Type: %s\n", SeedStr ());
-			printf ("New Game Seed: %d\n", GLOBAL_SIS (Seed));
-			printf ("New Game Difficulty: %s\n",
+			log_add (log_Info, "\nNew Game Seed Type: %s", SeedStr ());
+			log_add (log_Info, "New Game Seed: %d", GLOBAL_SIS (Seed));
+			log_add (log_Info, "New Game Difficulty: %s",
 					DIF_STR (GLOBAL_SIS (Difficulty)));
-			printf ("New Game Extended: %s\n",
+			log_add (log_Info, "New Game Extended: %s",
 					BOOL_STR (GLOBAL_SIS (Extended)));
-			printf ("New Game Nomad: %s\n\n",
-					NOMAD_STR (GLOBAL_SIS (Nomad)));
-#endif
-			log_add (log_Info, "New Game Seed Type: %s\n", SeedStr ());
-			log_add (log_Info, "New Game Seed: %d\n", GLOBAL_SIS (Seed));
-			log_add (log_Info, "New Game Difficulty: %s\n",
-					DIF_STR (GLOBAL_SIS (Difficulty)));
-			log_add (log_Info, "New Game Extended: %s\n",
-					BOOL_STR (GLOBAL_SIS (Extended)));
-			log_add (log_Info, "New Game Nomad: %s\n\n",
+			log_add (log_Info, "New Game Nomad: %s\n",
 					NOMAD_STR (GLOBAL_SIS (Nomad)));
 		}
 
@@ -426,6 +421,7 @@ while (--ac > 0)
 	}
 //	CloseJournal ();
 	luaUqm_uninitState ();
+	luaUqm_uninitGameStateBitMap ();
 
 	UninitGameKernel ();
 	FreeMasterShipList ();
@@ -437,4 +433,3 @@ while (--ac > 0)
 	(void) threadArg;  /* Satisfying compiler (unused parameter) */
 	return 0;
 }
-

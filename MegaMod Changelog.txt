@@ -8,20 +8,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ### Added
 - EXTENDED: New sounds when Fwiffo opens fire on lander
 - New floating message above lander in playable area if its cargo or data bank is full
-- Two new full lander views. One takes up just the entire inner space, taking up minimap area, and the other is a proper whole screen view. Both will not have a minimap and whole screen view will show crew, minerals, and bio-data dynamically.
-below the lander.
+- Full mouse input for all the menus and rudimentary local auto-pilot for solar systems and lander.
+- Legacy and Vanilla save's scan records used to fill out visited stars
+- Implemented Dear ImGui using Dear Bindings for use as a tertiary in-game menu activated by pressing the Backquote/Tilde key
+- Option to save screenshots as a PNG and/or copy them to the clipboard
+- Added a deadzone visualizer in the Deadzone Options page in the Setup Menu
+- Added an Accessibility menu entry to the Setup Menu
+- Added a "High Visibility Orbits" option to the Accessibility menu which brightens the orbit lines
+- Added a "High Visibility Planets" option to the accessibility menu which dims the solar system background and put gaps in the orbit lines around planets
+- EXTENDED: Added gas giant rings from 0xDEC0DE's Extended Mod, randomized them, and prettied up the ring graphics by directly using the planet's color palette
 
 ### Changed
 - Removed a lag spike when Fwiffo opens fire on lander
+- UQM now scales to the window instead of the window scaling to UQM
+- Limit Slylandro Probes showing up in solar systems to Extended Lore and Hard Mode
+- Removed the Add/Remove Devices and Modules cheats from the Setup Menu (These can be accessed in the ImGui Debug menu)
+- Moved the player response to delay bomb installation behind Extended Mode
+- Put named homeworlds behind Extended Mode
+- Changed out HD fonts for the Pkunk, Shofixti, and Zoq-Fot-Pik with faithful remakes
 
 ### Fixed
 - DeCleansing mod fixed when loading saves
-- Fixed drawing of planet surface without any objects during landing transition
+- Fixed vanilla UQM save scan records on load
+- Relative analog input for gamepads no longer has dead spots in the diagonals
+- The portal back to HyperSpace in QuasiSpace no longer flickers in and out with animated HyperSpace
 
 ### Dev
 - Slight optimixation in lander.c and more readable code
 - New function GetBatchCount() to check amount of GFX batches
-- Optimized lander interactions with hazards while God Mode is enabled
+- Optimized lander interactions with hazards while God Mode enabled
+- Moved game state initialization fully into initprops.lua
+- Optimized deadzone and auto-thrust detection zones for relative analog input
 
 ## [v0.8.5]
 

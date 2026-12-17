@@ -162,7 +162,7 @@ buildColorRgba (BYTE r, BYTE g, BYTE b, BYTE a)
 		buildColorRgba ((r), (g), (b), 0xFF)
 
 static inline void
-IncreaseBrightness (BYTE *ch, BYTE value)
+BrightenChannel (BYTE *ch, BYTE value)
 {
 	int c;
 	if (*ch < 128)
@@ -177,6 +177,14 @@ IncreaseBrightness (BYTE *ch, BYTE value)
 		*ch = (BYTE)c;
 	else
 		*ch = (BYTE)(((c - *ch) * value) >> 8) + *ch;
+}
+
+static inline void
+IncreaseBrightness (Color *c, BYTE value)
+{
+	BrightenChannel (&c->r, value);
+	BrightenChannel (&c->g, value);
+	BrightenChannel (&c->b, value);
 }
 
 static inline BOOLEAN
@@ -620,6 +628,7 @@ extern BOOLEAN SetContextClipRect (RECT *pRect);
 // The returned rect is always filled in. If the context cliprect
 // is undefined, the returned rect has foreground frame dimensions.
 extern BOOLEAN GetContextClipRect (RECT *pRect);
+extern BOOLEAN GetContextClipDiRect (RECT *lpRect, CONTEXT context);
 // The actual origin will be orgOffset + context ClipRect.corner
 extern POINT SetContextOrigin (POINT orgOffset);
 extern DrawMode SetContextDrawMode (DrawMode);

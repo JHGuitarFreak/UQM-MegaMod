@@ -17,6 +17,8 @@
 #ifndef UQMVERSION_H
 #define UQMVERSION_H
 
+#define UQM_TITLE_S "The Ur-Quan Masters"
+
 #define UQM_MAJOR_VERSION     0
 #define UQM_MAJOR_VERSION_S  "0"
 #define UQM_MINOR_VERSION     8
@@ -26,9 +28,9 @@
 #define UQM_PATCH_VERSION    4
 #define UQM_REVISION_VERSION 0
 #else
-#define UQM_PATCH_VERSION     5
+#define UQM_PATCH_VERSION     6
 #endif
-#define UQM_PATCH_VERSION_S  "5"
+#define UQM_PATCH_VERSION_S  "6"
 #if defined(DEBUG)
 #define UQM_EXTRA_VERSION    "MegaMod Debug"
 #else

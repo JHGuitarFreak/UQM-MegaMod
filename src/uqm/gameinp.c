@@ -39,11 +39,10 @@
 #include "libs/graphics/gfx_common.h"
 #include "gameopt.h"
 #include "libs/log/uqmlog.h"
+#include "imgui/uqm_imgui.h"
 
 #define ACCELERATION_INCREMENT (ONE_SECOND / 12)
 #define MENU_REPEAT_DELAY (ONE_SECOND >> 1)
-
-#define IN_MAIN_MENU (GLOBAL (CurrentActivity) == 0)
 
 typedef struct
 {
@@ -79,8 +78,6 @@ volatile BOOLEAN OnScreenKeyboardLocked;
 static InputFrameCallback *inputCallback;
 
 static void ControllerTypeSwitcher (void);
-
-BATTLE_INPUT_STATE GetDirectionalJoystickInput (int direction, int player);
 
 static void
 _clear_menu_state (void)
@@ -159,24 +156,20 @@ _check_for_pulse (int *current, int *cached, int *old, DWORD *accel,
 static void
 _check_gestalt (DWORD NewTime)
 {
-	BOOLEAN CurrentGestalt;
 	int i, j;
 	OldGestalt = CachedGestalt;
 
 	CachedGestalt = 0;
-	CurrentGestalt = 0;
 	for (i = 0; i < NUM_TEMPLATES; i++)
 	{
 		for (j = 0; j < NUM_KEYS; j++)
 		{
 			CachedGestalt |= ImmediateInputState.key[i][j];
-			CurrentGestalt |= PulsedInputState.key[i][j];
 		}
 	}
-	for (i = 0; i < NUM_MENU_KEYS; i++)
+	for (i = 0; i < NUM_MENU_KEYS; i++) 
 	{
 		CachedGestalt |= ImmediateInputState.menu[i];
-		CurrentGestalt |= PulsedInputState.menu[i];
 	}
 
 	if (OldGestalt && CachedGestalt)
@@ -316,6 +309,12 @@ UpdateInputState (void)
 	if (PulsedInputState.menu[KEY_DEBUG_4])
 		debugKey4PressedSynchronous ();
 #endif
+
+	{
+		ApplyResChanges ();
+		ApplyGfxChanges ();
+		FlagStatRefresh ();
+	}
 }
 
 InputFrameCallback *
@@ -388,6 +387,17 @@ MenuKeysToSoundFlags (const CONTROLLER_INPUT_STATE *state)
 		soundFlags |= MENU_SOUND_DELETE;
 	if (state->menu[KEY_MENU_BACKSPACE])
 		soundFlags |= MENU_SOUND_DELETE;
+
+	if (state->menu[MOUSE_BTN_LEFT])
+		soundFlags |= MENU_SOUND_SELECT;
+	if (state->menu[MOUSE_BTN_MIDDLE])
+		soundFlags |= MENU_SOUND_SPECIAL;
+	if (state->menu[MOUSE_BTN_RIGHT])
+		soundFlags |= MENU_SOUND_CANCEL;
+	if (state->menu[MOUSE_WHEEL_UP])
+		soundFlags |= MENU_SOUND_UP;
+	if (state->menu[MOUSE_WHEEL_DOWN])
+		soundFlags |= MENU_SOUND_DOWN;
 	
 	return soundFlags;
 }
@@ -457,6 +467,7 @@ ControlInputToBattleInput (const int *keyState, COUNT player, int direction)
 	BATTLE_INPUT_STATE InputState = 0;
 
 	InputState |= GetDirectionalJoystickInput (direction, player);
+	InputState |= BattleMouseHook  (player);
 
 	if (keyState[KEY_LEFT])
 		InputState |= BATTLE_LEFT;
@@ -521,7 +532,9 @@ DirKeysPress (void)
 		CurrentInputState.menu[KEY_MENU_LEFT] ||
 		CurrentInputState.menu[KEY_MENU_RIGHT] ||
 		CurrentInputState.menu[KEY_MENU_UP] ||
-		CurrentInputState.menu[KEY_MENU_DOWN]
+		CurrentInputState.menu[KEY_MENU_DOWN] ||
+		CurrentInputState.menu[MOUSE_WHEEL_UP] ||
+		CurrentInputState.menu[MOUSE_WHEEL_DOWN]
 	);
 }
 
@@ -536,7 +549,10 @@ ActKeysPress (void)
 		CurrentInputState.key[PlayerControls[0]][KEY_ESCAPE] ||
 		CurrentInputState.menu[KEY_MENU_SELECT] ||
 		CurrentInputState.menu[KEY_MENU_CANCEL] ||
-		CurrentInputState.menu[KEY_MENU_SPECIAL]
+		CurrentInputState.menu[KEY_MENU_SPECIAL] ||
+		CurrentInputState.menu[MOUSE_BTN_LEFT] ||
+		CurrentInputState.menu[MOUSE_BTN_RIGHT] ||
+		CurrentInputState.menu[MOUSE_BTN_MIDDLE]
 	);
 }
 
@@ -671,7 +687,7 @@ TestSpeechSound (STRING snd)
 	PlaySpeechEffect ((SOUND)snd, NotPositional (), NULL, 0);
 }
 
-// directional joystick input code, taken from the android port of UQM
+// Relative directional joystick input code, taken from the android port of UQM
 // https://github.com/pelya/commandergenius
 // https://libsdl-android.sourceforge.io/
 
@@ -680,19 +696,13 @@ TestSpeechSound (STRING snd)
 // http://www.dspguru.com/dsp/tricks/fixed-point-atan2-with-self-normalization
 // Precision is said to be 0.07 rads
 
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
+#define ATAN2I_PI 65536
+#define ATAN2I_x2 (ATAN2I_PI * 2)
+#define ATAN2I_d4 (ATAN2I_PI / 4)
+#define SHIP_DIRECTIONS 16
 
-enum
-{
-	atan2i_coeff_1 = ((int)(M_PI * 65536.0 / 4)),
-	atan2i_coeff_2 = (3 * atan2i_coeff_1),
-	atan2i_PI = (int)(M_PI * 65536.0),
-	SHIP_DIRECTIONS = 16
-};
-
-static inline int atan2i (int y, int x)
+int
+atan2i (int y, int x)
 {
 	int angle;
 	int abs_y = abs (y);
@@ -701,80 +711,162 @@ static inline int atan2i (int y, int x)
 		abs_y = 1;
 
 	if (x >= 0)
-		angle = atan2i_coeff_1 - atan2i_coeff_1 * (x - abs_y) / (x + abs_y);
+		angle = ATAN2I_d4 - ATAN2I_d4 * (x - abs_y) / (x + abs_y);
 	else
-		angle = atan2i_coeff_2 - atan2i_coeff_1 * (x + abs_y) / (abs_y - x);
+		angle = (ATAN2I_PI - ATAN2I_d4) - ATAN2I_d4 * (x + abs_y) / (abs_y - x);
 
-	if (y < 0)
-		return(-angle); // negate if in quad III or IV
-	else
-		return(angle);
+	return (y < 0) ? -angle : angle;
 }
 
-BATTLE_INPUT_STATE GetDirectionalJoystickInput (int direction, int player)
+BATTLE_INPUT_STATE
+GetDirectionalJoystickInput (int direction, int player)
 {
 	int axisX = 0;
 	int axisY = 0;
+	int stick = -1;
+	int magnitude = 0;
+	int dzone = DEFAULT_DZONE;
 	BATTLE_INPUT_STATE InputState = 0;
-	SDL_JoystickID instance_id = -1;
 
 	if (!DirJoyActive || !optDirJoy[player])
 		return InputState;
 
 	if (optDirJoy [player] == 1 || optDirJoy[player] == 3)
 	{
-		axisX = VControl_GetJoyAxis (player, SDL_CONTROLLER_AXIS_LEFTX);
-		axisY = VControl_GetJoyAxis (player, SDL_CONTROLLER_AXIS_LEFTY);
+		stick = 0;
+		dzone = DeadZoneLeftStick[player];
 	}
 	if (optDirJoy[player] == 2 || optDirJoy[player] == 4)
 	{
-		axisX = VControl_GetJoyAxis (player, SDL_CONTROLLER_AXIS_RIGHTX);
-		axisY = VControl_GetJoyAxis (player, SDL_CONTROLLER_AXIS_RIGHTY);
+		stick = 1;
+		dzone = DeadZoneRightStick[player];
 	}
 
+	if (VControl_GetJoyAxes (player, stick, &axisX, &axisY) == -1)
+		return InputState;
+
+	magnitude = axisX * axisX + axisY * axisY;
+
 	// Process analog stick input
-	if (axisX != 0 || axisY != 0)
+	if (magnitude >= (dzone * dzone))
 	{
-		int angle = atan2i (axisY, axisX);
 		int diff;
+		int angle = atan2i (axisY, axisX);
 
 		// Convert to 16 directions used by Melee
-		angle += atan2i_PI / SHIP_DIRECTIONS;
+		angle += ATAN2I_x2 / SHIP_DIRECTIONS;
 		if (angle < 0)
-			angle += atan2i_PI * 2;
-		if (angle > atan2i_PI * 2)
-			angle -= atan2i_PI * 2;
-		angle = angle * SHIP_DIRECTIONS / atan2i_PI / 2;
+			angle += ATAN2I_x2;
+		if (angle > ATAN2I_x2)
+			angle -= ATAN2I_x2;
+		angle = angle * SHIP_DIRECTIONS / ATAN2I_x2;
 
 		diff = angle - direction - SHIP_DIRECTIONS / 4;
-		while (diff >= SHIP_DIRECTIONS)
-			diff -= SHIP_DIRECTIONS;
-		while (diff < 0)
-			diff += SHIP_DIRECTIONS;
-
-		if (diff < SHIP_DIRECTIONS / 2)
+		diff &= SHIP_DIRECTIONS - 1;
+		if (diff < (SHIP_DIRECTIONS / 2))
 			InputState |= BATTLE_LEFT;
-		if (diff > SHIP_DIRECTIONS / 2)
+		if (diff > (SHIP_DIRECTIONS / 2))
 			InputState |= BATTLE_RIGHT;
 
 		// Thrust when facing the intended direction
 		if (optDirJoy[player] > 2 && (diff > 6 && diff < 10))
 		{
-			int undead_zone;
-			int dzone = DEFAULT_DZONE;
+			int range = AXIS_MAX - dzone;
+			int undead_zone = dzone + ((float)range * THRUST_ZONE);
 
-			if (optDirJoy[player] == 1 || optDirJoy[player] == 2)
-				dzone = DeadZoneLeftStick[player];
-			if (optDirJoy[player] == 3 || optDirJoy[player] == 4)
-				dzone = DeadZoneRightStick[player];
-
-			undead_zone = ((float)(MAX_DEADZONE - dzone) * 0.65) + dzone;
-
-			if (dzone >= (MAX_DEADZONE * 0.35))
-				undead_zone = 0;
-
-			if (abs (axisX) > undead_zone || abs (axisY) > undead_zone)
+			if (magnitude >= (undead_zone * undead_zone))
 				InputState |= BATTLE_THRUST;
+		}
+	}
+
+	return InputState;
+}
+
+static void
+ShipFaceCursor (STARSHIP *StarShipPtr, BATTLE_INPUT_STATE *InputState)
+{
+	POINT ship_pos, mouse_pos;
+	SIZE dx = 0, dy = 0;
+	COUNT desired_facing, current_facing;
+	int facing_diff;
+	ELEMENT *ShipPtr;
+
+	LockElement (StarShipPtr->hShip, &ShipPtr);
+	ship_pos = DisplayArray[ShipPtr->PrimIndex].Object.Point;
+	UnlockElement (StarShipPtr->hShip);
+
+	mouse_pos = ScreenToCanvas (SpaceContext);
+
+	dx = mouse_pos.x - ship_pos.x;
+	dy = mouse_pos.y - ship_pos.y;
+
+	desired_facing = ANGLE_TO_FACING (ARCTAN (dx, dy));
+	current_facing = StarShipPtr->ShipFacing;
+	facing_diff = NORMALIZE_FACING (desired_facing - current_facing);
+
+	if (facing_diff == 0)
+	{
+		// Do nothing
+	}
+	else if (facing_diff <= 8)
+		*InputState |= BATTLE_RIGHT;
+	else
+		*InputState |= BATTLE_LEFT;
+}
+
+BATTLE_INPUT_STATE
+BattleMouseHook (int player)
+{
+	size_t sideI;
+	BATTLE_INPUT_STATE InputState = 0;
+	int cursor = CURSOR_POINTER;
+
+	if (!SetMouseContext (ScreenContext) || PickingShip ||
+			(inHQSpace () && !(GLOBAL (autopilot).x == ~0 ||
+			GLOBAL (autopilot).y == ~0)) ||
+			!((PlayerControl[player] & HUMAN_CONTROL) &&
+			((PlayerControl[0] & COMPUTER_CONTROL) ||
+			(PlayerControl[1] & COMPUTER_CONTROL) ||
+			(PlayerControl[1] & NETWORK_CONTROL) ||
+			(PlayerControl[0] & NETWORK_CONTROL))))
+	{
+		return 0;
+	}
+
+	if (!optBattleMouse && !inHQSpace ())
+		return 0;
+
+	if (MouseInContext (SpaceContext))
+		cursor = CURSOR_CROSSHAIR;
+
+	UQM_SetCursor (cursor);
+
+	for (sideI = 0; sideI < NUM_SIDES; sideI++)
+	{
+		HSTARSHIP hBattleShip, hNextShip;
+		size_t cur_player = player;
+
+		for (hBattleShip = GetHeadLink (&race_q[cur_player]);
+			hBattleShip != 0; hBattleShip = hNextShip)
+		{
+			STARSHIP *StarShipPtr;
+			StarShipPtr = LockStarShip (&race_q[cur_player], hBattleShip);
+			hNextShip = _GetSuccLink (StarShipPtr);
+			if (StarShipPtr->hShip)
+			{
+				if (!MouseInContext (StatusContext))
+				{
+					ShipFaceCursor (StarShipPtr, &InputState);
+
+					if (CurrentInputState.menu[MOUSE_BTN_LEFT])
+						InputState |= BATTLE_THRUST;
+					if (CurrentInputState.menu[MOUSE_BTN_MIDDLE])
+						InputState |= BATTLE_SPECIAL;
+					if (CurrentInputState.menu[MOUSE_BTN_RIGHT])
+						InputState |= BATTLE_WEAPON;
+				}
+			}
+			UnlockStarShip (&race_q[cur_player], hBattleShip);
 		}
 	}
 

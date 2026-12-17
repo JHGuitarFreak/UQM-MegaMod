@@ -31,6 +31,7 @@
 #include "state.h"
 #include "grpinfo.h"
 #include "uqmdebug.h"
+#include "imgui/uqm_imgui.h"
 
 #include "libs/tasklib.h"
 #include "libs/log.h"
@@ -630,6 +631,7 @@ LoadShipQueue (DECODE_REF fh, QUEUE *pQueue)
 		BYTE tmpb;
 
 		cread_16 (fh, &Index);
+		Index = RaceIDSwapper ((BYTE)Index, TRUE);
 
 		hStarShip = CloneShipFragment (Index, pQueue, 0);
 		FragPtr = LockShipFrag (pQueue, hStarShip);
@@ -639,7 +641,8 @@ LoadShipQueue (DECODE_REF fh, QUEUE *pQueue)
 		cread_8  (fh, &FragPtr->captains_name_index);
 		cread_8  (fh, NULL); /* padding */
 		cread_16 (fh, NULL); /* unused: was ship_flags */
-		cread_8  (fh, &FragPtr->race_id);
+		cread_8  (fh, &tmpb);
+		FragPtr->race_id = RaceIDSwapper (tmpb, TRUE);
 		cread_8  (fh, &FragPtr->index);
 		// XXX: reading crew as BYTE to maintain savegame compatibility
 		cread_8  (fh, &tmpb);
@@ -723,7 +726,8 @@ LoadGroupQueue (DECODE_REF fh, QUEUE *pQueue)
 		cread_8  (fh, NULL); /* unused; was captains_name_index */
 		cread_8  (fh, NULL); /* padding; for savegame compat */
 		cread_16 (fh, &GroupPtr->group_counter);
-		cread_8  (fh, &GroupPtr->race_id);
+		cread_8  (fh, &tmpb);
+		GroupPtr->race_id = RaceIDSwapper (tmpb, TRUE);
 		cread_8  (fh, &tmpb); /* was var2 */
 		GroupPtr->sys_loc = LONIBBLE (tmpb);
 		GroupPtr->task = HINIBBLE (tmpb);
@@ -759,7 +763,8 @@ LoadEncounter (ENCOUNTER *EncounterPtr, DECODE_REF fh, BOOLEAN try_vanilla)
 	// former STAR_DESC fields
 	cread_16s (fh, &EncounterPtr->loc_pt.x);
 	cread_16s (fh, &EncounterPtr->loc_pt.y);
-	cread_8   (fh, &EncounterPtr->race_id);
+	cread_8   (fh, &tmpb);
+	EncounterPtr->race_id = RaceIDSwapper (tmpb, TRUE);
 	cread_8   (fh, &tmpb);
 	EncounterPtr->num_ships = tmpb & ENCOUNTER_SHIPS_MASK;
 	EncounterPtr->flags = tmpb & ENCOUNTER_FLAGS_MASK;
@@ -771,7 +776,8 @@ LoadEncounter (ENCOUNTER *EncounterPtr, DECODE_REF fh, BOOLEAN try_vanilla)
 		BRIEF_SHIP_INFO *ShipInfo = &EncounterPtr->ShipList[i];
 
 		cread_16  (fh, NULL); /* useless; was SHIP_INFO.ship_flags */
-		cread_8   (fh, &ShipInfo->race_id);
+		cread_8   (fh, &tmpb);
+		ShipInfo->race_id = RaceIDSwapper (tmpb, TRUE);
 		cread_8   (fh, NULL); /* useless; was SHIP_INFO.var2 */
 		// XXX: reading crew as BYTE to maintain savegame compatibility
 		cread_8   (fh, &tmpb);
@@ -857,7 +863,9 @@ LoadClockState (CLOCK_STATE *ClockPtr, DECODE_REF fh)
 static BOOLEAN
 LoadGameState (GAME_STATE *GSPtr, DECODE_REF fh, BOOLEAN vanilla)
 {
-	BYTE dummy8;
+	BOOLEAN rev;
+	BYTE *buf, dummy8;
+	size_t num_bytes;
 
 	cread_8   (fh, &dummy8); /* obsolete */
 	cread_8   (fh, &GSPtr->glob_flags);
@@ -935,27 +943,18 @@ LoadGameState (GAME_STATE *GSPtr, DECODE_REF fh, BOOLEAN vanilla)
 
 	// JMS: Let's not read the 'autopilot ok' and QS portal
 	// coord bits for vanilla UQM saves.
-	{
-		int rev = (vanilla ? 0 : 1);
-		size_t numBytes = (totalBitsForGameState (
-				legacyGameStateBitMap, rev) + 7) >> 3;
-		BYTE *buf = HMalloc (numBytes);
-		if (buf != NULL)
-		{
-			cread_a8  (fh, buf, (COUNT)numBytes);
-			deserialiseGameState (
-					legacyGameStateBitMap,
-					buf,
-					numBytes,
-					rev);
-			HFree(buf);
-		}
-	}
+	rev = !vanilla;
+	num_bytes = (totalBitsForGameState (legacyGameStateBitMap, rev) + 7) >> 3;
+	buf = HMalloc (num_bytes);
+
+	if (!buf)
+		return FALSE;
+
+	cread_a8 (fh, buf, (COUNT)num_bytes);
+	deserialiseGameState (legacyGameStateBitMap, buf, num_bytes, rev);
+	HFree (buf);
 
 	GSPtr->glob_flags = NUM_READ_SPEEDS >> 1;
-	ZeroLastLoc ();
-	ZeroAdvancedAutoPilot ();
-	ZeroAdvancedQuasiPilot ();
 
 	cread_8  (fh, NULL); /* GAME_STATE alignment padding */
 	
@@ -1293,6 +1292,12 @@ LoadLegacyGame (COUNT which_game, SUMMARY_DESC *SummPtr, BOOLEAN try_vanilla)
 
 			flen -= num_bytes;
 		}
+
+		MinedStarSystems (fp);
+
+		if (try_vanilla)
+			ProcessVanillaStarInfo (fp);
+
 		CloseStateFile (fp);
 	}
 
@@ -1341,6 +1346,8 @@ LoadLegacyGame (COUNT which_game, SUMMARY_DESC *SummPtr, BOOLEAN try_vanilla)
 	cclose (fh);
 	res_CloseResFile (in_fp);
 
+	IsVanillaSave = TRUE;
+
 	EncounterGroup = 0;
 	EncounterRace = -1;
 
@@ -1358,6 +1365,8 @@ LoadLegacyGame (COUNT which_game, SUMMARY_DESC *SummPtr, BOOLEAN try_vanilla)
 	DebugKeyPressed = FALSE;
 	SET_GAME_STATE (SEED_TYPE, optSeedType = OPTVAL_PRIME);
 	GLOBAL_SIS (Seed) = optCustomSeed = PrimeA;
+
+	ResetJournal ();
 
 	return InitStarseed (FALSE);
 }

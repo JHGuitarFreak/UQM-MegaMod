@@ -1028,34 +1028,6 @@ upgradeSwitch (int upgrade, int val)
 	}
 }
 
-static void
-cheatAddRemoveDevices (void)
-{
-	BYTE i;
-
-	for (i = 0; i < ARRAY_SIZE (optDeviceArray); i++)
-	{
-		if (!optDeviceArray[i])
-			continue;
-		else
-			deviceSwitch (i, optDeviceArray[i]);
-	}
-}
-
-static void
-cheatAddRemoveUpgrades (void)
-{
-	BYTE i;
-
-	for (i = 0; i < NUM_UPGRADES; i++)
-	{
-		if (!optUpgradeArray[i])
-			continue;
-		else
-			upgradeSwitch (i, optUpgradeArray[i]);
-	}
-}
-
 void
 loadGameCheats (void)
 {
@@ -1087,9 +1059,6 @@ loadGameCheats (void)
 	} 
 	else
 		loadFuel = 0;
-
-	cheatAddRemoveDevices ();
-	cheatAddRemoveUpgrades ();
 
 	if (optDeCleansing)
 	{
@@ -1168,30 +1137,29 @@ JitDebug (FLEET_INFO *FleetPtr, UWORD rand_val_x, UWORD rand_val_y)
 POINT
 DefaultFleetLocation (SPECIES_ID SpeciesID, COUNT visit)
 {
+	POINT war_loc[] = { WAR_ERA_LOCATIONS };
 #ifdef DEBUG_STARSEED
 	fprintf (stderr, "Seeding hard coded location for fleet %d (plot %d).\n",
 			SpeciesID, visit);
 #endif
+
+	if (visit == WAR_ERA)
+		return war_loc[SpeciesID - 1]; // War era map
+
 	// We need to return plot specific coordinates here
-	// We also assume we only care about fleet movements and war map,
+	// We also assume we only care about fleet movements,
 	// as initial fleet positions are loaded from the ship files.
 	switch (SpeciesID)
 	{
 		case CHMMR_ID:
 				return (POINT) { 577, 2509}; // Homeworld
-		case EARTHLING_ID:
-				return (POINT) {1806, 1476}; // War era map
 		case PKUNK_ID:
 			if (visit == YEHAT_DEFINED)
 				return (POINT) {4970,  400}; // Rejoin Yehat
-			else if (visit == WAR_ERA)
-				return (POINT) { 577,  463}; // War Era 'Unknown'
 			else
 				return (POINT) { 502,  401}; // Return homeworld
 		case SHOFIXTI_ID:
-				return (POINT) {2852,  242}; // War era map
-		case SPATHI_ID:
-				return (POINT) {2416, 3687}; // War era map
+			return (POINT) {2908,  269}; // Reborn at homeworld
 		case SUPOX_ID:
 			if (visit == SAMATRA_DEFINED)
 				return (POINT) {6479, 7541}; // Attack Kohr-Ah
@@ -1200,8 +1168,6 @@ DefaultFleetLocation (SPECIES_ID SpeciesID, COUNT visit)
 		case THRADDASH_ID:
 			if (visit == SAMATRA_DEFINED)
 				return (POINT) {4879, 7201}; // Attack Kohr-Ah
-			else if (visit == WAR_ERA)
-				return (POINT) {2808, 8522}; // War Era 'Unknown'
 			else
 				return (POINT) {2535, 8358}; // Return homeworld
 		case UTWIG_ID:
@@ -1209,49 +1175,31 @@ DefaultFleetLocation (SPECIES_ID SpeciesID, COUNT visit)
 				return (POINT) {7208, 7000}; // Attack Kohr-Ah
 			else
 				return (POINT) {8534, 8797}; // Return homeworld
-		case VUX_ID:
-				return (POINT) {4333, 1520}; // War era map
 		case YEHAT_ID:
 			if (visit == YEHAT_DEFINED)
 				return (POINT) {5150,    0}; // Here there be rebels
-			else if (visit == WAR_ERA)
-				return (POINT) {4969,   75}; // War era map
 			else
 				return (POINT) {4970,   40}; // Filthy Royalists
-		case DRUUGE_ID:
-				return (POINT) {9421, 2754}; // War Era 'Unknown'
 		case ILWRATH_ID:
 			if (visit == THRADD_DEFINED)
 				return (POINT) {2500, 8070}; // Thraddash/Ilwrath zone
 			else if (visit == PKUNK_DEFINED)
 				return (POINT) {  48, 1700}; // Attacking Pkunk (unused?)
-			else if (visit == WAR_ERA)
-				return (POINT) {   0, 3589}; // War era map
 			else
 				return (POINT) { 215, 3630}; // Homeworld (extended lore)
 		case MYCON_ID:
 			if (visit == MYCON_TRAP_DEFINED)
 				return (POINT) {6858,  577}; // Goin to the party
-			else if (visit == WAR_ERA)
-				return (POINT) {6278, 2399}; // War era map
 			else
 				return (POINT) {6392, 2200}; // Going back home
 		case UMGAH_ID:
 			if (visit == SAMATRA_DEFINED)
 				return (POINT) {5288, 4892}; // Compelled to seek death
-			else
-				return (POINT) {1860, 6099}; // War era map
 		case SYREEN_ID:
 			if (visit == MYCON_TRAP_DEFINED)
 				return (POINT) {6858,  577}; // Goin to the party
 			else
 				return (POINT) {4125, 3770}; // Going back home
-		case ANDROSYNTH_ID:
-				return (POINT) {3676, 2619}; // War era map
-		case CHENJESU_ID:
-				return (POINT) { 701, 2137}; // War era map
-		case MMRNMHRM_ID:
-				return (POINT) { 672, 2930}; // War era map
 		default:
 			fprintf (stderr, "%s %d / plot %d combo.\n",
 					"DefaultFleetLocation called with bad fleet",
@@ -1264,40 +1212,9 @@ DefaultFleetLocation (SPECIES_ID SpeciesID, COUNT visit)
 COUNT
 WarEraStrength (SPECIES_ID SpeciesID)
 {
-	switch (SpeciesID)
-	{
-		case EARTHLING_ID:
-			return 460 / SPHERE_RADIUS_INCREMENT * 2;
-		case PKUNK_ID:
-			return 350 / SPHERE_RADIUS_INCREMENT * 2;
-		case SHOFIXTI_ID:
-			return 329 / SPHERE_RADIUS_INCREMENT * 2;
-		case SPATHI_ID:
-			return 1007 / SPHERE_RADIUS_INCREMENT * 2;
-		case THRADDASH_ID:
-			return 723 / SPHERE_RADIUS_INCREMENT * 2;
-		case VUX_ID:
-			return 572 / SPHERE_RADIUS_INCREMENT * 2;
-		case YEHAT_ID:
-			return 1029 / SPHERE_RADIUS_INCREMENT * 2;
-		case DRUUGE_ID:
-			return 745 / SPHERE_RADIUS_INCREMENT * 2;
-		case ILWRATH_ID:
-			return 470 / SPHERE_RADIUS_INCREMENT * 2;
-		case MYCON_ID:
-			return 591 / SPHERE_RADIUS_INCREMENT * 2;
-		case UMGAH_ID:
-			return 506 / SPHERE_RADIUS_INCREMENT * 2;
-		case ANDROSYNTH_ID:
-			return 504 / SPHERE_RADIUS_INCREMENT * 2;
-		case CHENJESU_ID:
-			return 657 / SPHERE_RADIUS_INCREMENT * 2;
-		case MMRNMHRM_ID:
-			return 482 / SPHERE_RADIUS_INCREMENT * 2;
-		default:
-			return 0;
-	}
-	return 0;
+	COUNT strengths[] = { WAR_ERA_STRENGTHS };
+
+	return strengths[SpeciesID - 1] / SPHERE_RADIUS_INCREMENT * 2;
 }
 
 // Provide the homeworld plot ID for the given species ID (from fleet).
@@ -1359,7 +1276,7 @@ Homeworld (SPECIES_ID SpeciesID)
 		default:
 			fprintf(stderr, "Homeworld %s %d.\n",
 					"(Fleet ID) called with bad fleet ID", SpeciesID);
-		   	return NUM_PLOTS;
+			return NUM_PLOTS;
 	}
 
 }
@@ -1427,12 +1344,12 @@ POINT
 SeedFleetLocation (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap, COUNT visit)
 {
 	UWORD rand_val_x, rand_val_y;
-	COUNT home;		// Plot ID of the homeworld for the fleet
-	COUNT strength; // Strength of the fleet
-	POINT warpoint;	// location being visited, or offset for samatra
+	COUNT home;              // Plot ID of the homeworld for the fleet
+	COUNT strength;          // Strength of the fleet
+	POINT warpoint;          // location being visited, or offset for samatra
 	POINT location = {0, 0}; // The results of the seeding
-	BOOLEAN myRNG = false; // If you create RNG, clean up RNG
-	UNICODE buf[256] = ""; // For debug string
+	BOOLEAN myRNG = false;   // If you create RNG, clean up RNG
+	UNICODE buf[256] = "";   // For debug string
 
 	if (!FleetPtr || !plotmap)
 	{

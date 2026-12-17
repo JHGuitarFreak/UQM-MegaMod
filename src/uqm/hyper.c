@@ -45,6 +45,7 @@
 #include "libs/mathlib.h"
 #include "libs/log.h"
 #include "util.h"
+#include "libs/inplib.h"
 
 #define XOFFS ((RADAR_SCAN_WIDTH + (UNIT_SCREEN_WIDTH << 2)) >> 1)
 #define YOFFS ((RADAR_SCAN_HEIGHT + (UNIT_SCREEN_HEIGHT << 2)) >> 1)
@@ -1926,8 +1927,7 @@ SeedUniverse (void)
 					|| (SD[i].Index == 8 && arilouSpaceSide > 1)))
 			{
 				HyperSpaceElementPtr->current.image.frame =
-						SetAbsFrameIndex (
-							hyperstars[1 + (arilouSpaceSide >> 1)],
+						SetAbsFrameIndex (hyperstars[1],
 							frameCounter + SD[i].Index);
 			}
 			else /* non-animated */
@@ -1961,8 +1961,8 @@ SeedUniverse (void)
 		while ((SDPtr = FindStar (SDPtr, &universe, XOFFS, YOFFS)))
 		{
 			FRAME star_frame;
-			BYTE star_type = SDPtr->Type;
-			BYTE star_color = STAR_COLOR (star_type);
+			BYTE star_type = STAR_TYPE (SDPtr->Type);
+			BYTE star_color = STAR_COLOR (SDPtr->Type);
 
 			lx = UNIVERSE_TO_LOGX (SDPtr->star_pt.x) - GLOBAL_SIS (log_x);
 			ly = UNIVERSE_TO_LOGY (SDPtr->star_pt.y) - GLOBAL_SIS (log_y);
@@ -1972,21 +1972,19 @@ SeedUniverse (void)
 				if ((GET_GAME_STATE (ARILOU_SPACE_SIDE) > 1))
 				{/* QS */
 					star_frame = SetAbsFrameIndex (hyperstars[1],
-							frameCounter + (
-							(STAR_COLOR (star_type) == YELLOW_BODY) ? 40 : 8));
+							frameCounter +
+								((star_color == YELLOW_BODY) ? 40 : 8));
 				}
 				else
 				{/* HS */
 					star_frame = SetAbsFrameIndex (hyperstars[1],
-							STAR_TYPE (star_type) * NUM_FRAMES +
-							frameCounter);
+							star_type * NUM_FRAMES + frameCounter);
 				}
 			}
 			else
 			{/* non-animated */
-				star_frame = SetAbsFrameIndex (
-							hyperstars[1], STAR_TYPE (star_type) * 
-							NUM_STAR_COLORS	+ STAR_COLOR (star_type));	
+				star_frame = SetAbsFrameIndex ( hyperstars[1],
+						star_type * NUM_STAR_COLORS + star_color);
 			}
 
 			if (star_frame == NULL)
@@ -2012,14 +2010,14 @@ SeedUniverse (void)
 			LockElement (hHyperSpaceElement, &HyperSpaceElementPtr);
 
 			if (ANIMATED_HYPERSPACE && GET_GAME_STATE (ARILOU_SPACE_SIDE) <= 1 &&
-					STAR_COLOR (star_type) != WHITE_BODY)
+					star_color != WHITE_BODY)
 			{/* Add a color filter before the star vortex */
 				HyperSpaceElementPtr->current.image.frame = 
-							SetAbsFrameIndex (hyperstars[1], 96 + STAR_TYPE (star_type));
+						SetAbsFrameIndex (hyperstars[1], 96 + star_type);
 
 				SetPrimType (&DisplayArray[HyperSpaceElementPtr->PrimIndex], STAMPFILL_PRIM);
 				SetPrimColor (&DisplayArray[HyperSpaceElementPtr->PrimIndex],
-						GetMaskColor (STAR_COLOR (star_type)));
+						GetMaskColor (star_color));
 				SetPrimFlags (&DisplayArray[HyperSpaceElementPtr->PrimIndex], HS_STARMASK);
 
 				HyperSpaceElementPtr->state_flags =
@@ -2090,7 +2088,8 @@ SeedUniverse (void)
 static BOOLEAN
 DoHyperspaceMenu (MENU_STATE *pMS)
 {
-	BOOLEAN select = PulsedInputState.menu[KEY_MENU_SELECT];
+	BOOLEAN select = PulsedInputState.menu[KEY_MENU_SELECT]
+			|| MouseButton (MOUSE_LFT);
 	BOOLEAN handled;
 
 	if ((GLOBAL (CurrentActivity) & (CHECK_ABORT | CHECK_LOAD))

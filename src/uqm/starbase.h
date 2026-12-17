@@ -30,7 +30,8 @@ enum
 	TALK_COMMANDER = 0,
 	OUTFIT_STARSHIP,
 	SHIPYARD,
-	DEPART_BASE
+	DEPART_BASE,
+	NUM_STARBASE_STRINGS
 };
 typedef BYTE STARBASE_STATE;
 
@@ -48,6 +49,8 @@ extern COUNT WrapText (const UNICODE *pStr, COUNT len, TEXT *tarray, SIZE
 		// XXX: Doesn't really belong in this file.
 
 extern COUNT ShipCost (BYTE race_id);
+
+extern BOOLEAN AtStarBase;
 
 #if defined(__cplusplus)
 }

@@ -59,6 +59,13 @@ enum PlanetScanTypes
 		{SC2_MAP_WIDTH,     SC2_MAP_HEIGHT}, \
 		{(UQM_MAP_WIDTH-1), UQM_MAP_HEIGHT}, \
 
+#define ORBIT_TEMP_COLORS \
+		BUILD_COLOR (MAKE_RGB15_INIT (0x00, 0x00, 0x0E), 0x54),\
+		BUILD_COLOR (MAKE_RGB15_INIT (0x00, 0x06, 0x08), 0x62),\
+		BUILD_COLOR (MAKE_RGB15_INIT (0x00, 0x0B, 0x00), 0x6D),\
+		BUILD_COLOR (MAKE_RGB15_INIT (0x0F, 0x00, 0x00), 0x2D),\
+		BUILD_COLOR (MAKE_RGB15_INIT (0x0F, 0x08, 0x00), 0x75),\
+
 enum
 {
 	BIOLOGICAL_DISASTER = 0,
@@ -128,7 +135,7 @@ enum
 		- RES_DESCALE (MAP_BORDER_HEIGHT))
 
 #define PC_ROTATION_RATE (ONE_SECOND / RES_SCALE (12))
-#define THREEDO_ROTATION_RATE (ONE_SECOND * 6 / RES_SCALE (SC2_MAP_WIDTH))
+#define THREEDO_ROTATION_RATE (ONE_SECOND * 5 / RES_SCALE (SC2_MAP_WIDTH))
 #define UQM_ROTATION_RATE (ONE_SECOND * 12 / MAP_WIDTH)
 
 #define PLANET_ROTATION_RATE(a) (!a ? PC_ROTATION_RATE : \
@@ -386,6 +393,7 @@ extern MUSIC_REF SpaceMusic;
 extern CONTEXT PlanetContext;
 extern BOOLEAN useDosSpheres;
 extern BOOLEAN use3DOSpheres;
+extern BOOLEAN RedrawSolarSys;
 
 // Random context used for all solar system, planets, and surfaces
 // generation
@@ -427,11 +435,10 @@ extern void DrawStarBackGround (void);
 extern FRAME GetStarBackFround (void);
 extern void XFormIPLoc (POINT *pIn, POINT *pOut, BOOLEAN ToDisplay);
 extern void DrawOval (DRECT *pRect, BYTE num_off_pixels, BOOLEAN scaled);
+extern void SetOvalGap (POINT center, BYTE radius);
+extern void FreeOvalGap (void);
 extern void DrawFilledOval (DRECT *pRect);
-extern void DrawEllipse (int cx, int cy, int rx, int ry, int shear,
-		int filled, int dotted);
-extern void DrawRotatedEllipse (int cx, int cy, int rx, int ry,
-		int angle_deg, int filled, int dotted);
+extern void DrawCircle (POINT pt, int radius, BOOLEAN filled, BOOLEAN dotted);
 extern void ComputeSpeed(PLANET_DESC *planet, BOOLEAN GeneratingMoons,
 		UWORD rand_val);
 #define NUMPLANETS_PDESC ((BYTE)-2)
@@ -482,6 +489,8 @@ extern void PlanetOrbitMenu (void);
 extern void SaveSolarSysLocation (void);
 
 extern BYTE PickClosestHabitable (SOLARSYS_STATE *solarSys);
+
+void DoBubbleWarp (BOOLEAN UseFuel);
 
 #if defined(__cplusplus)
 }

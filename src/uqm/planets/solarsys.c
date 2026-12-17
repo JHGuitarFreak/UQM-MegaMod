@@ -50,6 +50,8 @@
 #include "libs/misc.h"
 #include "scan.h"
 #include "libs/graphics/cmap.h"
+#include "planets.h"
+#include "libs/inplib.h"
 
 #include "../hyper.h"
 		// for SOL_X/Y
@@ -62,6 +64,15 @@
 //#define DEBUG_STARSEED
 //#define DEBUG_SOLARSYS
 //#define SMOOTH_SYSTEM_ZOOM  1
+
+#define SHIP_THRUST -1
+#define TURN_LEFT 1
+#define TURN_RIGHT -1
+
+#define NORTH  0
+#define EAST   4
+#define SOUTH  8
+#define WEST  12
 
 #define IP_FRAME_RATE  (ONE_SECOND / 30)
 
@@ -109,6 +120,13 @@ FRAME SpaceJunkFrame;
 COLORMAP OrbitalCMap;
 COLORMAP SunCMap;
 MUSIC_REF SpaceMusic;
+
+BOOLEAN RedrawSolarSys = FALSE;
+BOOLEAN texturedPlanetsCheck;
+int planetStyleCheck;
+BOOLEAN nebulaeCheck;
+BOOLEAN hiVisCheck;
+int flagshipColorCheck;
 
 SIZE EncounterRace;
 BYTE EncounterGroup;
@@ -173,12 +191,404 @@ displayToLocation (POINT pt, SIZE scaleRadius)
 	POINT out;
 
 	out.x = (((long)pt.x - RES_SCALE (ORIG_SIS_SCREEN_WIDTH >> 1))
-		* scaleRadius / DISPLAY_TO_LOC);
+			* scaleRadius / DISPLAY_TO_LOC);
 	out.y = (((long)pt.y - RES_SCALE (ORIG_SIS_SCREEN_HEIGHT >> 1))
-		* scaleRadius / DISPLAY_TO_LOC);
+			* scaleRadius / DISPLAY_TO_LOC);
 
 	return out;
 }
+
+// Begin mouse-centric chunk of code
+
+static POINT ip_autopilot = { ~0, ~0 };
+static POINT ip_autopilot_display = { ~0, ~0 };
+static PLANET_DESC *ip_target_body = NULL;
+
+static void
+DrawIPAutopilotTarget (void)
+{
+	LINE line;
+	RECT diag;
+	POINT target;
+	SIZE radius;
+	BOOLEAN is_exit_target = FALSE;
+	BOOLEAN isPlanet = ip_target_body != NULL;
+
+	if (!optMouseInput)
+		return;
+
+	if ((GLOBAL (autopilot.x) != ~0 && GLOBAL (autopilot.y) != ~0)
+			|| (ip_autopilot.x == ~0 || ip_autopilot.y == ~0))
+	{
+		return;
+	}
+
+	if (isPlanet)
+		target = ip_target_body->image.origin;
+	else
+		target = ip_autopilot_display;
+
+	is_exit_target = (target.x <= RES_SCALE (2) ||
+			target.x >= SIS_EXT.width - RES_SCALE (2) ||
+			target.y <= RES_SCALE (2) ||
+			target.y >= SIS_EXT.height - RES_SCALE (2));
+
+	radius = pSolarSysState->SunDesc[0].radius;
+
+	if (is_exit_target
+			&& (radius == MAX_ZOOM_RADIUS || playerInInnerSystem ()))
+		SetContextForeGroundColor (BRIGHT_RED_COLOR);
+	else if (isPlanet)
+		SetContextForeGroundColor (BRIGHT_GREEN_COLOR);
+	else
+		SetContextForeGroundColor (TEAL_COLOR);
+
+	BatchGraphics ();
+
+	if (isPlanet)
+	{
+		if (playerInInnerSystem ()
+				&& ip_target_body == pSolarSysState->pOrbitalDesc)
+		{
+			target.x = RES_SCALE (ORIG_SIS_SCREEN_WIDTH >> 1);
+			target.y = RES_SCALE (ORIG_SIS_SCREEN_HEIGHT >> 1);
+		}
+		else
+		{
+			target = ip_target_body->image.origin;
+		}
+
+		if (ip_target_body->image.frame)
+		{
+			RECT planet_rect;
+			EXTENT halves;
+
+			GetFrameRect (ip_target_body->image.frame, &planet_rect);
+
+			halves.width = planet_rect.extent.width >> 1;
+			halves.height = planet_rect.extent.height >> 1;
+
+			line.first.x = target.x - halves.width - RES_SCALE (4);
+			line.second.x = target.x - halves.width - RES_SCALE (2);
+			line.first.y = target.y;
+			line.second.y = target.y;
+			DrawLine (&line, RES_SCALE (1));
+			line.first.x = target.x + halves.width + RES_SCALE (2);
+			line.second.x = target.x + halves.width + RES_SCALE (4);
+			DrawLine (&line, RES_SCALE (1));
+			line.first.x = target.x;
+			line.second.x = target.x;
+			line.first.y = target.y - halves.height - RES_SCALE (4);
+			line.second.y = target.y - halves.height - RES_SCALE (2);
+			DrawLine (&line, RES_SCALE (1));
+			line.first.y = target.y + halves.height + RES_SCALE (2);
+			line.second.y = target.y + halves.height + RES_SCALE (4);
+			DrawLine (&line, RES_SCALE (1));
+
+			diag.corner.x = target.x - halves.width - RES_SCALE (1);
+			diag.corner.y = target.y - halves.height - RES_SCALE (1);
+			diag.extent = MAKE_EXTENT (RES_SCALE (1), RES_SCALE (1));
+			DrawFilledRectangle (&diag);
+			diag.corner.x = target.x + halves.width + RES_SCALE (1);
+			diag.corner.y = target.y + halves.height + RES_SCALE (1);
+			DrawFilledRectangle (&diag);
+			diag.corner.x = target.x - halves.width - RES_SCALE (1);
+			diag.corner.y = target.y + halves.height + RES_SCALE (1);
+			DrawFilledRectangle (&diag);
+			diag.corner.x = target.x + halves.width + RES_SCALE (1);
+			diag.corner.y = target.y - halves.height - RES_SCALE (1);
+			DrawFilledRectangle (&diag);
+		}
+	}
+	else
+	{
+		DrawAutopilotTarget (target);
+	}
+
+	UnbatchGraphics ();
+}
+
+static void
+UpdateIPAutopilot (SIZE new_radius)
+{
+	if (!optMouseInput)
+		return;
+
+	if (ip_autopilot.x == ~0 || ip_autopilot.y == ~0)
+		return;
+
+	if (ip_target_body != NULL)
+		ip_autopilot_display = ip_target_body->image.origin;
+	else
+		ip_autopilot_display =
+		locationToDisplay (ip_autopilot, new_radius);
+}
+
+static void
+KillAutopilot (void)
+{
+	ip_autopilot.x = ~0;
+	ip_autopilot.y = ~0;
+	ip_autopilot_display.x = ~0;
+	ip_autopilot_display.y = ~0;
+	ip_target_body = NULL;
+}
+
+static BOOLEAN
+IsMouseOnWorld (POINT point, PLANET_DESC *planet, BOOLEAN inner)
+{
+	RECT plan_rect;
+
+	if (!planet->image.frame)
+		return FALSE;
+
+	GetFrameRect (planet->image.frame, &plan_rect);
+
+	if (inner)
+	{
+		plan_rect.corner.x = (SIS_SCREEN_WIDTH - plan_rect.extent.width) >> 1;
+		plan_rect.corner.y = (SIS_SCREEN_HEIGHT - plan_rect.extent.height) >> 1;
+	}
+	else
+	{
+		plan_rect.corner.x += planet->image.origin.x;
+		plan_rect.corner.y += planet->image.origin.y;
+	}
+
+	return pointWithinRect (plan_rect, point);
+}
+
+static BOOLEAN
+IsMouseOnShip (void)
+{
+	RECT ship_rect;
+	STAMP ship_stamp = GLOBAL (ShipStamp);
+
+	GetFrameRect (ship_stamp.frame, &ship_rect);
+
+	ship_rect.corner.x += ship_stamp.origin.x;
+	ship_rect.corner.y += ship_stamp.origin.y;
+
+	return pointWithinRect (ship_rect, ScreenToCanvas (SpaceContext));
+}
+
+static PLANET_DESC *
+GetWorldAtTarget (void)
+{
+	COUNT i;
+	PLANET_DESC *pCurDesc;
+	POINT canvas_point = ScreenToCanvas (SpaceContext);
+
+	if (playerInInnerSystem ())
+	{
+		pCurDesc = pSolarSysState->pOrbitalDesc;
+
+		if (IsMouseOnWorld (canvas_point, pCurDesc, TRUE))
+			return pCurDesc;
+
+		for (i = 0; i < pCurDesc->NumPlanets; i++)
+		{
+			PLANET_DESC *moon = &pSolarSysState->MoonDesc[i];
+
+			if (IsMouseOnWorld (canvas_point, moon, FALSE))
+				return moon;
+		}
+	}
+	else
+	{
+		pCurDesc = pSolarSysState->pBaseDesc->pPrevDesc;
+
+		if (pCurDesc != pSolarSysState->SunDesc &&
+			IsMouseOnWorld (canvas_point, pCurDesc, FALSE))
+		{
+			return pCurDesc;
+		}
+
+		for (i = pCurDesc->NumPlanets,
+			pCurDesc = pSolarSysState->pBaseDesc; i; --i, ++pCurDesc)
+		{
+			if (IsMouseOnWorld (canvas_point, pCurDesc, FALSE))
+				return pCurDesc;
+		}
+	}
+
+	return NULL;
+}
+
+static void
+SetAutopilotToWorld (PLANET_DESC *body)
+{
+	POINT target_display = body->image.origin;
+	SIZE radius = pSolarSysState->SunDesc[0].radius;
+	POINT ip_loc;
+
+	if (playerInInnerSystem () && body == pSolarSysState->pOrbitalDesc)
+	{
+		target_display.x = RES_SCALE (ORIG_SIS_SCREEN_WIDTH >> 1);
+		target_display.y = RES_SCALE (ORIG_SIS_SCREEN_HEIGHT >> 1);
+		ip_loc = displayToLocation (target_display, radius);
+	}
+	else
+		ip_loc = displayToLocation (target_display, radius);
+
+	ip_autopilot = ip_loc;
+	ip_autopilot_display = target_display;
+	ip_target_body = body;
+}
+
+static UWORD
+flagship_inertial_thrust (COUNT CurrentAngle);
+
+static SIZE
+InterplanetaryAutoPilot (SIZE delta_x)
+{
+	POINT ship_pos, target_pos;
+	SIZE dx, dy, distance;
+	SIZE exit_threshold, sis_perimeter;
+	COUNT desired_facing, current_facing;
+	int facing_diff;
+	RECT ship_rect;
+	COUNT target_angle;
+
+	ship_pos = GLOBAL (ShipStamp.origin);
+
+	target_pos = ip_autopilot_display;
+
+	GetFrameRect (GLOBAL (ShipStamp.frame), &ship_rect);
+
+	sis_perimeter = (ship_rect.extent.width > ship_rect.extent.height)
+			? ship_rect.extent.width : ship_rect.extent.height;
+
+	sis_perimeter >>= 1;
+
+	dx = target_pos.x - ship_pos.x;
+	dy = target_pos.y - ship_pos.y;
+	distance = sqrt (dx * dx + dy * dy);
+
+	exit_threshold = sis_perimeter + RES_SCALE (5);
+
+	if (target_pos.x <= RES_SCALE (2) ||
+			target_pos.x >= SIS_SCREEN_WIDTH - RES_SCALE (2) ||
+			target_pos.y <= RES_SCALE (2) ||
+			target_pos.y >= SIS_SCREEN_HEIGHT - RES_SCALE (2))
+	{
+		exit_threshold = sis_perimeter + RES_SCALE (2);
+	}
+
+	if (distance < exit_threshold)
+	{
+		KillAutopilot ();
+		return 0;
+	}
+
+	desired_facing = ANGLE_TO_FACING (ARCTAN (dx, dy));
+	current_facing = GetFrameIndex (GLOBAL (ShipStamp.frame));
+	facing_diff = NORMALIZE_FACING (desired_facing - current_facing);
+
+	target_angle = FACING_TO_ANGLE (ANGLE_TO_FACING (ARCTAN (dx, dy)));
+
+	if (facing_diff == 0)
+		delta_x = 0;
+	else if (facing_diff <= 8)
+		delta_x = TURN_LEFT;
+	else
+		delta_x = TURN_RIGHT;
+
+	if (abs (facing_diff) <= 4 || delta_x == 0)
+		flagship_inertial_thrust (target_angle);
+
+	return delta_x;
+}
+
+static POINT
+FlagshipFaceCursor (SIZE delta_x, SIZE delta_y)
+{
+	POINT ship_pos, mouse_pos;
+	SIZE dx, dy;
+	COUNT desired_facing, current_facing;
+	int facing_diff;
+
+	ship_pos = GLOBAL (ShipStamp.origin);
+
+	mouse_pos = ScreenToCanvas (SpaceContext);
+
+	dx = mouse_pos.x - ship_pos.x;
+	dy = mouse_pos.y - ship_pos.y;
+
+	desired_facing = ANGLE_TO_FACING (ARCTAN (dx, dy));
+	current_facing = GetFrameIndex (GLOBAL (ShipStamp.frame));
+	facing_diff = NORMALIZE_FACING (desired_facing - current_facing);
+
+	if (facing_diff == 0)
+		delta_x = 0;
+	else if (facing_diff <= 8)
+		delta_x = TURN_LEFT;
+	else
+		delta_x = TURN_RIGHT;
+
+	if (CurrentInputState.menu[MOUSE_BTN_LEFT])
+		delta_y = SHIP_THRUST;
+	else
+		delta_y = 0;
+
+	return MAKE_POINT (delta_x, delta_y);
+}
+
+static void
+SetIPAutopilot (void)
+{
+	POINT ip_display_pos = ScreenToCanvas (SpaceContext);
+	SIZE radius = pSolarSysState->SunDesc[0].radius;
+	POINT ip_loc = displayToLocation (ip_display_pos, radius);
+
+	ip_target_body = NULL;
+
+	ip_autopilot = ip_loc;
+	ip_autopilot_display = ip_display_pos;
+}
+
+static SIZE ScreenCompass (COUNT index);
+
+static void
+ExitImmediateArea (void)
+{
+	COUNT index;
+	SIZE facing;
+	POINT target = { 0, 0 };
+	POINT scrLoc = GLOBAL (ShipStamp.origin);
+	COORD buffer = RES_SCALE (2);
+	SIZE radius = pSolarSysState->SunDesc[0].radius;
+
+	ip_target_body = NULL;
+
+	index = GetFrameIndex (GLOBAL (ShipStamp.frame));
+	facing = ScreenCompass (index);
+
+	switch (facing)
+	{
+		case NORTH:
+			target.x = scrLoc.x;
+			target.y = buffer;
+			break;
+		case EAST:
+			target.y = scrLoc.y;
+			target.x = SIS_EXT.width - buffer;
+			break;
+		case SOUTH:
+			target.x = scrLoc.x;
+			target.y = SIS_EXT.height - buffer;
+			break;
+		case WEST:
+			target.y = scrLoc.y;
+			target.x = buffer;
+			break;
+	}
+
+	ip_autopilot = displayToLocation (target, radius);
+	ip_autopilot_display = target;
+}
+
+// End mouse-centric chunk of code
 
 POINT
 planetOuterLocation (COUNT planetI)
@@ -367,11 +777,16 @@ GenerateTexturedMoons (SOLARSYS_STATE *system, PLANET_DESC *planet)
 			}
 
 			MoonDiameter = pMoonDesc->data_index > LAST_SMALL_ROCKY_WORLD ?
-					LARGE_MOON_DIAMETER : MOON_DIAMETER;
-			GeneratePlanetSurface (pMoonDesc,
-					CaptureDrawable (LoadGraphic (maskAnim)),
-					GENERATE_PERIMETER (MoonDiameter), MoonDiameter
-				);
+				LARGE_MOON_DIAMETER : MOON_DIAMETER;
+
+			if (!solTexturesPresent)
+				GeneratePlanetSurface (pMoonDesc, NULL,
+						GENERATE_PERIMETER (MoonDiameter), MoonDiameter);
+			else
+				GeneratePlanetSurface (pMoonDesc,
+						CaptureDrawable (LoadGraphic (maskAnim)),
+						GENERATE_PERIMETER (MoonDiameter), MoonDiameter
+					);
 			pMoonDesc->orbit = pSolarSysState->Orbit;
 			PrepareNextRotationFrameForIP (pMoonDesc, 0);
 
@@ -533,10 +948,8 @@ LoadIPData (void)
 		SISIPFrame = CaptureDrawable (LoadGraphic (SIS_IP_MASK));
 
 		OrbitalCMap = CaptureColorMap (LoadColorMap (ORBPLAN_COLOR_MAP));
-		OrbitalFrame = CaptureDrawable (
-						LoadGraphic (PLANETS_MASK));
-		OrbitalShield = CaptureDrawable (
-						LoadGraphic (ORBSHLD_MASK_PMAP_ANIM));
+		OrbitalFrame = CaptureDrawable (LoadGraphic (PLANETS_MASK));
+		OrbitalShield = CaptureDrawable (LoadGraphic (ORBSHLD_MASK_PMAP_ANIM));
 
 		NebulaFrame = LoadNebulaeFrame (CurStarDescPtr->star_pt);
 
@@ -551,8 +964,13 @@ LoadIPData (void)
 		SysGenRNG = RandomContext_New ();
 		SysGenRNGDebug = SysGenRNG;
 	}
+
+	texturedPlanetsCheck = (BOOLEAN)optTexturedPlanets;
+	planetStyleCheck = optPlanetStyle;
+	nebulaeCheck = (BOOLEAN)optNebulae;
+	hiVisCheck = (BOOLEAN)optHighVisOrbits;
+	flagshipColorCheck = optFlagshipColor;
 }
-	
 
 static void
 sortPlanetPositions (void)
@@ -701,23 +1119,59 @@ GenerateTexturedPlanets (void)
 				break;
 			case 4: /* JUPITER */
 				maskanim = IP_JUPITER_MASK_ANIM;
+				pSolarSysState->SysInfo.PlanetInfo.AtmoDensity =
+					GAS_GIANT_ATMOSPHERE;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetDensity = 24;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetRadius = 1120;
 				pSolarSysState->SysInfo.PlanetInfo.AxialTilt = 3;
+				pSolarSysState->SysInfo.PlanetInfo.Weather = 7;
+				pSolarSysState->SysInfo.PlanetInfo.Tectonics = 0;
 				pSolarSysState->SysInfo.PlanetInfo.RotationPeriod = 98;
+				pSolarSysState->SysInfo.PlanetInfo.SurfaceTemperature = -143;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetToSunDist =
+					EARTH_RADIUS * 520L / 100;
 				break;
 			case 5: /* SATURN */
 				maskanim = IP_SATURN_MASK_ANIM;
+				pSolarSysState->SysInfo.PlanetInfo.AtmoDensity =
+					GAS_GIANT_ATMOSPHERE;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetDensity = 13;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetRadius = 945;
 				pSolarSysState->SysInfo.PlanetInfo.AxialTilt = 27;
+				pSolarSysState->SysInfo.PlanetInfo.Weather = 7;
+				pSolarSysState->SysInfo.PlanetInfo.Tectonics = 0;
 				pSolarSysState->SysInfo.PlanetInfo.RotationPeriod = 102;
+				pSolarSysState->SysInfo.PlanetInfo.SurfaceTemperature = -197;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetToSunDist =
+					EARTH_RADIUS * 952L / 100;
 				break;
 			case 6: /* URANUS */
 				maskanim = IP_URANUS_MASK_ANIM;
+				pSolarSysState->SysInfo.PlanetInfo.AtmoDensity =
+					GAS_GIANT_ATMOSPHERE;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetDensity = 21;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetRadius = 411;
 				pSolarSysState->SysInfo.PlanetInfo.AxialTilt = 98;
+				pSolarSysState->SysInfo.PlanetInfo.Weather = 7;
+				pSolarSysState->SysInfo.PlanetInfo.Tectonics = 0;
 				pSolarSysState->SysInfo.PlanetInfo.RotationPeriod = 172;
+				pSolarSysState->SysInfo.PlanetInfo.SurfaceTemperature = -217;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetToSunDist =
+					EARTH_RADIUS * 1916L / 100;
 				break;
 			case 7: /* NEPTUNE */
 				maskanim = IP_NEPTUNE_MASK_ANIM;
+				pSolarSysState->SysInfo.PlanetInfo.AtmoDensity =
+					GAS_GIANT_ATMOSPHERE;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetDensity = 28;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetRadius = 396;
 				pSolarSysState->SysInfo.PlanetInfo.AxialTilt = 30;
+				pSolarSysState->SysInfo.PlanetInfo.Weather = 7;
+				pSolarSysState->SysInfo.PlanetInfo.Tectonics = 0;
 				pSolarSysState->SysInfo.PlanetInfo.RotationPeriod = 182;
+				pSolarSysState->SysInfo.PlanetInfo.SurfaceTemperature = -229;
+				pSolarSysState->SysInfo.PlanetInfo.PlanetToSunDist =
+					EARTH_RADIUS * 2999L / 100;
 				break;
 			case 8: /* PLUTO */
 				maskanim = IP_PLUTO_MASK_ANIM;
@@ -725,12 +1179,28 @@ GenerateTexturedPlanets (void)
 				pSolarSysState->SysInfo.PlanetInfo.RotationPeriod = 1533;
 				break;
 			}
+
+			if (!solTexturesPresent)
+				maskanim = i == 2 ? EARTH_MASK_ANIM : NULL;
 		}
 		
-		GeneratePlanetSurface (pCurDesc,
-				CaptureDrawable (LoadGraphic (maskanim)),
+		if (!maskanim)
+		{
+			GeneratePlanetSurface (pCurDesc, NULL,
 				GENERATE_PERIMETER (PLANET_DIAMETER), PLANET_DIAMETER
 			);
+		}
+		else
+			GeneratePlanetSurface (pCurDesc,
+					CaptureDrawable (LoadGraphic (maskanim)),
+					GENERATE_PERIMETER (PLANET_DIAMETER), PLANET_DIAMETER
+				);
+
+		if (pCurDesc->orbit.SphereFrame || pCurDesc->orbit.ObjectFrame)
+		{	// Maybe this will fix the memory leak?
+			DestroyOrbitStruct (&pCurDesc->orbit, PLANET_DIAMETER);
+		}
+
 		pCurDesc->orbit = pSolarSysState->Orbit;
 		PrepareNextRotationFrameForIP (pCurDesc, 0);
 		
@@ -754,24 +1224,17 @@ LoadSolarSys (void)
 	PLANET_DESC *orbital = NULL;
 	PLANET_DESC *pCurDesc;
 #define NUM_TEMP_RANGES 5
-	Color temp_color_array[NUM_TEMP_RANGES] =
-	{
-		BUILD_COLOR (MAKE_RGB15_INIT (0x00, 0x00, 0x0E), 0x54),
-		BUILD_COLOR (MAKE_RGB15_INIT (0x00, 0x06, 0x08), 0x62),
-		BUILD_COLOR (MAKE_RGB15_INIT (0x00, 0x0B, 0x00), 0x6D),
-		BUILD_COLOR (MAKE_RGB15_INIT (0x0F, 0x00, 0x00), 0x2D),
-		BUILD_COLOR (MAKE_RGB15_INIT (0x0F, 0x08, 0x00), 0x75),
-	};
+	Color orbit_temp_array[NUM_TEMP_RANGES] = { ORBIT_TEMP_COLORS };
 
-	if (NebulaFrame)
+	if (NebulaFrame || optHighVisOrbits)
 	{
 		BYTE brightness = (optNebulaeVolume + 1) * 5;
+
+		if (optHighVisOrbits)
+			brightness = 255;
+
 		for (i = 0; i < NUM_TEMP_RANGES; i++)
-		{
-			IncreaseBrightness (&temp_color_array[i].r, brightness);
-			IncreaseBrightness (&temp_color_array[i].g, brightness);
-			IncreaseBrightness (&temp_color_array[i].b, brightness);
-		}
+			IncreaseBrightness (&orbit_temp_array[i], brightness);
 	}
 
 	RandomContext_SeedRandom (SysGenRNG,
@@ -815,7 +1278,7 @@ LoadSolarSys (void)
 			if (index >= NUM_TEMP_RANGES)
 				index = NUM_TEMP_RANGES - 1;
 
-			pCurDesc->temp_color = temp_color_array[index];
+			pCurDesc->temp_color = orbit_temp_array[index];
 		}
 		pCurDesc->frame_offset = UNDEFINED_OFFSET;
 	}
@@ -1322,10 +1785,48 @@ DrawOrbit (PLANET_DESC *planet, int sizeNumer, int dyNumer, int denom)
 
 	dr = RECT_TO_DRECT (r);
 	SetContextForeGroundColor (planet->temp_color);
+
+	if (optHighVisPlanets && planet->image.frame)
+	{
+		RECT pr;
+		EXTENT ext;
+		BYTE gap_radius;
+		POINT hotspot, gap_center;
+
+		GetFrameRect (planet->image.frame, &pr);
+		ext = pr.extent;
+		hotspot = planet->image.origin;
+		gap_center.x = hotspot.x + pr.corner.x + (ext.width >> 1);
+		gap_center.y = hotspot.y + pr.corner.y + (ext.height >> 1);
+
+		if (playerInInnerSystem ())
+		{
+			PLANET_DESC *pCurDesc = pSolarSysState->PlanetDesc;
+			int num_planets = pCurDesc->NumPlanets - 1;
+
+			if ((planet - pCurDesc) < MAX_GEN_PLANETS)
+			{
+				gap_center.x = SIS_SCREEN_WIDTH >> 1;
+				gap_center.y = SIS_SCREEN_HEIGHT >> 1;
+			}
+
+			gap_radius = (ext.width >> 1) + RES_SCALE (4);
+		}
+		else
+			gap_radius = (ext.width >> 1) + RES_SCALE (3);
+
+		//DrawCircle (gap_center, gap_radius, 0, 0);
+		// For visualizing where the gap should be
+
+		SetOvalGap (gap_center, gap_radius);
+	}
+
 	if (!optUnscaledStarSystem)
 		DrawOval (&dr, RES_BOOL (1, 6), FALSE);
 	else
 		DrawOval (&dr, 1, FALSE);
+
+	FreeOvalGap ();
 }
 
 static SIZE
@@ -1422,11 +1923,6 @@ flagship_inertial_thrust (COUNT CurrentAngle)
 	}
 }
 
-#define NORTH  0
-#define EAST   4
-#define SOUTH  8
-#define WEST  12
-
 static SIZE
 ScreenCompass (COUNT index)
 {
@@ -1459,12 +1955,8 @@ ScreenCompass (COUNT index)
 	return facing;
 }
 
-#define SHIP_THRUST -1
-#define TURN_LEFT 1
-#define TURN_RIGHT -1
-
 static POINT
-TurnAbout (SIZE delta_x, SIZE delta_y)
+ExitStarSystem (SIZE delta_x, SIZE delta_y)
 {
 	SIZE facing;
 	COUNT index;
@@ -1477,7 +1969,6 @@ TurnAbout (SIZE delta_x, SIZE delta_y)
 	}
 
 	index = GetFrameIndex (GLOBAL (ShipStamp.frame));
-
 	facing = ScreenCompass (index);
 
 	if ((int)facing != index)
@@ -1537,6 +2028,8 @@ ProcessShipControls (void)
 		GLOBAL (autopilot.x) = ~0;
 		GLOBAL (autopilot.y) = ~0;
 
+		KillAutopilot ();
+
 		if (ValidPoint (LoadAdvancedAutoPilot ())
 				|| ValidPoint (LoadAdvancedQuasiPilot ()))
 		{
@@ -1546,14 +2039,25 @@ ProcessShipControls (void)
 	}
 	else if (GLOBAL (autopilot.x) != ~0 && GLOBAL (autopilot.y) != ~0)
 	{
-		POINT delta;
-		delta = TurnAbout (delta_x, delta_y);
-
+		POINT delta = ExitStarSystem (delta_x, delta_y);
 		delta_x = delta.x;
 		delta_y = delta.y;
 	}
+	else if (ip_autopilot.x != ~0 && ip_autopilot.y != ~0)
+	{
+		delta_x = InterplanetaryAutoPilot (delta_x);
+	}
 	else
+	{
 		delta_y = 0;
+
+		if (optMouseInput == 1 && MouseInContext (SpaceContext))
+		{
+			POINT delta = FlagshipFaceCursor (delta_x, delta_y);
+			delta_x = delta.x;
+			delta_y = delta.y;
+		}
+	}
 
 	index = GetFrameIndex (GLOBAL (ShipStamp.frame));
 	if (pSolarSysState->turn_counter)
@@ -1642,7 +2146,7 @@ leaveInnerSystem (PLANET_DESC *planet)
 
 	// Now the ship is in outer system (as per game logic)
 
-	if (optTexturedPlanets) 
+	if (optTexturedPlanets)
 	{	// BW: clean up data generated for textured IP moons
 		for (i = 0, pMoonDesc = pSolarSysState->MoonDesc;
 			 i < planet->NumPlanets; ++i, ++pMoonDesc)
@@ -1687,6 +2191,7 @@ enterOrbital (PLANET_DESC *planet)
 	ZeroVelocityComponents (&GLOBAL (velocity));
 	pSolarSysState->pOrbitalDesc = planet;
 	pSolarSysState->InOrbit = TRUE;
+	KillAutopilot ();
 }
 
 static BOOLEAN
@@ -1694,14 +2199,78 @@ CheckShipLocation (SIZE *newRadius)
 {
 	SIZE radius;
 	BOOLEAN SISonScreen;
+	static SIZE last_radius = 0;
 
 	radius = pSolarSysState->SunDesc[0].radius;
 	*newRadius = pSolarSysState->SunDesc[0].radius;
+
+	if (optMouseInput == 2)
+	{
+		if ((GLOBAL (autopilot.x) != ~0 && GLOBAL (autopilot.y) != ~0)
+				&& (ip_autopilot.x != ~0 || ip_autopilot.y != ~0))
+			KillAutopilot ();
+
+		if (CurrentInputState.menu[MOUSE_BTN_RIGHT]
+				&& MouseInContext (SpaceContext))
+		{
+			FlushInput ();
+
+			if (ip_autopilot.x != ~0 || ip_autopilot.y != ~0)
+				KillAutopilot ();
+		}
+	}
 
 	SISonScreen = (GLOBAL (ShipStamp.origin.x) < 0
 			|| GLOBAL (ShipStamp.origin.x) >= SIS_SCREEN_WIDTH
 			|| GLOBAL (ShipStamp.origin.y) < 0
 			|| GLOBAL (ShipStamp.origin.y) >= SIS_SCREEN_HEIGHT);
+
+
+	if (SetMouseContext (ScreenContext))
+	{
+		int cursor = CURSOR_POINTER;
+
+		if (optMouseInput == 2 && MouseInContext (SpaceContext))
+		{
+			if (CurrentInputState.menu[MOUSE_BTN_LEFT] && !SISonScreen)
+			{
+				PLANET_DESC *clicked_body = GetWorldAtTarget ();
+
+				FlushInput ();
+
+				if (IsMouseOnShip ())
+					ExitImmediateArea ();
+				else if (clicked_body)
+					SetAutopilotToWorld (clicked_body);
+				else
+					SetIPAutopilot ();
+			}
+
+			if (last_radius != radius && ip_autopilot.x != ~0)
+			{
+				UpdateIPAutopilot (radius);
+			}
+			last_radius = radius;
+
+			if (SISonScreen && ip_autopilot.x != ~0)
+			{
+				if (radius == MAX_ZOOM_RADIUS && !playerInInnerSystem ())
+					KillAutopilot ();
+			}
+
+			if (IsMouseOnShip () || GetWorldAtTarget () != NULL)
+				cursor = CURSOR_CROSSHAIR_HILITE;
+			else
+				cursor = CURSOR_CROSSHAIR;
+		}
+
+		if (optMouseInput == 1 && MouseInContext (SpaceContext))
+		{
+			cursor = CURSOR_CROSSHAIR;
+		}
+
+		UQM_SetCursor (cursor);
+	}
 	
 	if (SISonScreen)
 	{
@@ -1746,7 +2315,8 @@ CheckShipLocation (SIZE *newRadius)
 		return TRUE;
 	}
 
-	if (GLOBAL (autopilot.x) == ~0 && GLOBAL (autopilot.y) == ~0)
+	if (GLOBAL (autopilot.x) == ~0 && GLOBAL (autopilot.y) == ~0
+			&& ip_autopilot.x == ~0)
 	{	// Not on autopilot -- may collide with a planet
 		PLANET_DESC *planet = CheckIntersect ();
 		if (planet)
@@ -1935,6 +2505,177 @@ RotatePlanets (BOOLEAN IsInnerSystem)
 	}
 }
 
+static void
+FreePlanetDesc (PLANET_DESC *pPlanetDesc, SIZE diameter)
+{
+	if (pPlanetDesc->image.frame)
+		pPlanetDesc->image.frame = 0;
+
+	if (pPlanetDesc->frame_offset)
+		pPlanetDesc->frame_offset = UNDEFINED_OFFSET;
+
+	if (pPlanetDesc->size)
+		pPlanetDesc->size = 0;
+
+	if (pPlanetDesc->orbit.ObjectFrame)
+	{
+		DestroyDrawable (ReleaseDrawable (pPlanetDesc->orbit.ObjectFrame));
+		pPlanetDesc->orbit.ObjectFrame = 0;
+	}
+
+	if (pPlanetDesc->orbit.lpTopoData)
+		DestroyOrbitStruct (&pPlanetDesc->orbit, diameter);
+}
+
+static BOOLEAN
+UpdateSolarSys (void)
+{
+	int do_transition = OPT_PC;
+
+	if (!RedrawSolarSys)
+		return FALSE;
+
+	RedrawSolarSys = FALSE;
+
+	SetTransitionSource (NULL);
+
+	BatchGraphics ();
+
+	if (texturedPlanetsCheck != (BOOLEAN)optTexturedPlanets ||
+			planetStyleCheck != optPlanetStyle)
+	{
+		int i, j;
+		PLANET_DESC *pPlanetDesc, *pMoonDesc;
+
+		for (i = 0; i < pSolarSysState->SunDesc[0].NumPlanets; ++i)
+		{
+			pPlanetDesc = &pSolarSysState->PlanetDesc[i];
+
+			for (j = 0; j < pPlanetDesc->NumPlanets; ++j)
+			{
+				pMoonDesc = &pSolarSysState->MoonDesc[j];
+
+				if (!(pMoonDesc->data_index & WORLD_TYPE_SPECIAL))
+				{
+					SIZE diameterPick =
+							pMoonDesc->data_index > LAST_SMALL_ROCKY_WORLD ?
+							LARGE_MOON_DIAMETER : MOON_DIAMETER;
+
+					FreePlanetDesc (pMoonDesc, diameterPick);
+				}
+			}
+			FreePlanetDesc (pPlanetDesc, PLANET_DIAMETER);
+		}
+
+		DestroyDrawable (ReleaseDrawable (OrbitalFrame));
+		OrbitalFrame = CaptureDrawable (LoadGraphic (PLANETS_MASK));
+
+		if (optTexturedPlanets)
+		{
+			GenerateTexturedPlanets ();
+
+			if (playerInInnerSystem ())
+			{
+				GenerateTexturedMoons (pSolarSysState,
+						pSolarSysState->pOrbitalDesc);
+			}
+		}
+
+		if (texturedPlanetsCheck != (BOOLEAN)optTexturedPlanets)
+			do_transition = OPT_3DO;
+
+		texturedPlanetsCheck = (BOOLEAN)optTexturedPlanets;
+		planetStyleCheck = optPlanetStyle;
+	}
+
+	if (SolarSysFrame)
+	{
+		DestroyDrawable (ReleaseDrawable (SolarSysFrame));
+		SolarSysFrame = NULL;
+	}
+
+	DestroyDrawable (ReleaseDrawable (NebulaFrame));
+	NebulaFrame = LoadNebulaeFrame (CurStarDescPtr->star_pt);
+
+	if ((NebulaFrame || nebulaeCheck != (BOOLEAN)optNebulae) ||
+		(optHighVisOrbits || hiVisCheck != (BOOLEAN)optHighVisOrbits))
+	{
+		int i, j;
+		PLANET_DESC *pCurDesc, *pMoonDesc;
+		BYTE brightness = 0;
+		Color orbit_color_array[NUM_TEMP_RANGES] = { ORBIT_TEMP_COLORS };
+
+		pCurDesc = pSolarSysState->PlanetDesc;
+
+		if (optHighVisOrbits)
+			brightness = 255;
+		else if (NebulaFrame)
+			brightness = (optNebulaeVolume + 1) * 5;
+
+		if (brightness > 0)
+		{
+			for (i = 0; i < NUM_TEMP_RANGES; i++)
+				IncreaseBrightness (&orbit_color_array[i], brightness);
+		}
+
+		for (i = 0, pCurDesc = pSolarSysState->PlanetDesc;
+				i < pSolarSysState->SunDesc[0].NumPlanets; ++i, ++pCurDesc)
+		{
+			COUNT index;
+			SYSTEM_INFO SysInfo;
+
+			DoPlanetaryAnalysis (&SysInfo, pCurDesc);
+			index = (SysInfo.PlanetInfo.SurfaceTemperature + 250) / 100;
+			if (index >= NUM_TEMP_RANGES)
+				index = NUM_TEMP_RANGES - 1;
+
+			pCurDesc->temp_color = orbit_color_array[index];
+
+			for (j = 0, pMoonDesc = pSolarSysState->MoonDesc;
+					j < pCurDesc->NumPlanets; ++j, ++pMoonDesc)
+			{
+				pMoonDesc->temp_color = pCurDesc->temp_color;
+			}
+		}
+
+		if (nebulaeCheck != (BOOLEAN)optNebulae)
+			do_transition = OPT_3DO;
+
+		nebulaeCheck = (BOOLEAN)optNebulae;
+		hiVisCheck = (BOOLEAN)optHighVisOrbits;
+	}
+
+	DestroyDrawable (ReleaseDrawable (StarsFrame));
+	StarsFrame = GetStarBackGround (FALSE);
+
+	if (flagshipColorCheck != optFlagshipColor)
+	{
+		int facing = GLOBAL (ShipFacing);
+
+		flagshipColorCheck = optFlagshipColor;
+
+		DestroyDrawable (ReleaseDrawable (SISIPFrame));
+		SISIPFrame = CaptureDrawable (LoadGraphic (SIS_IP_MASK));
+		GLOBAL (ShipStamp.frame) = SetAbsFrameIndex (SISIPFrame, facing - 1);
+		GLOBAL (ShipFacing) = facing;
+	}
+
+	DrawStarBackGround ();
+
+	if (playerInInnerSystem ())
+		DrawInnerSystem ();
+	else
+		DrawOuterSystem ();
+
+	RedrawQueue (FALSE);
+
+	ScreenTransition (do_transition, NULL);
+
+	UnbatchGraphics ();
+
+	return TRUE;
+}
+
 // Normally called by DoIpFlight() to process a frame
 static void
 IP_frame (void)
@@ -1944,6 +2685,9 @@ IP_frame (void)
 
 	SetContext (SpaceContext);
 	ProcessShipControls ();
+
+	if (UpdateSolarSys ())
+		return;
 	
 	locChange = CheckShipLocation (&newRadius);
 	if (locChange)
@@ -1959,6 +2703,9 @@ IP_frame (void)
 		else
 		{	// Zooming outer system
 			ScaleSystem (newRadius);
+
+			if (ip_autopilot.x != ~0)
+				UpdateIPAutopilot (newRadius);
 		}
 	}
 	else if (!pSolarSysState->InOrbit)
@@ -1981,6 +2728,9 @@ IP_frame (void)
 				DrawOuterPlanets (pSolarSysState->SunDesc[0].radius);
 			}
 		}
+
+		DrawIPAutopilotTarget ();
+
 		RedrawQueue (FALSE);
 		DrawAutoPilotMessage (FALSE);
 		UnbatchGraphics ();
@@ -2282,7 +3032,6 @@ InitSolarSys (void)
 	SetContext (SpaceContext);
 	SetContextFGFrame (Screen);
 	SetContextBackGroundColor (BLACK_COLOR);
-	
 
 	orbital = LoadSolarSys ();
 	InnerSystem = CheckZoomLevel ();
@@ -2428,6 +3177,10 @@ UninitSolarSys (void)
 	DestroyDrawable (ReleaseDrawable (StarsFrame));
 	StarsFrame = NULL;
 
+	UQM_SetCursor (CURSOR_POINTER);
+
+	KillAutopilot ();
+
 	if (GLOBAL (CurrentActivity) & END_INTERPLANETARY)
 	{
 		endInterPlanetary ();
@@ -2498,6 +3251,16 @@ DrawInnerPlanets (PLANET_DESC *planet)
 	s.origin.x = RES_SCALE (ORIG_SIS_SCREEN_WIDTH >> 1);
 	s.origin.y = RES_SCALE (ORIG_SIS_SCREEN_HEIGHT >> 1);
 
+	// Draw the moon orbits when orbiting and hivis is enabled
+	if (optOrbitingPlanets && optHighVisPlanets)
+	{
+		for (i = planet->NumPlanets, moon = pSolarSysState->MoonDesc;
+			i; --i, ++moon)
+		{
+			DrawOrbit (moon, 2, 1, 2);
+		}
+	}
+
 	if (optTexturedPlanets)
 	{	// Draw the planet image
 		RotatePlanets (TRUE);
@@ -2549,7 +3312,23 @@ DrawOuterPlanets (SIZE radius)
 	
 	CalcSunSize (&pSolarSysState->SunDesc[0], radius);
 	if (optOrbitingPlanets)
+	{
 		sortPlanetPositions ();
+
+		if (optHighVisPlanets)
+		{
+			int i;
+			PLANET_DESC *pCurDesc;
+			PLANET_DESC *pBaseDesc = pSolarSysState->pBaseDesc;
+
+			for (i = pBaseDesc->pPrevDesc->NumPlanets, pCurDesc = pBaseDesc;
+					i; --i, ++pCurDesc)
+			{
+				DrawOrbit (pCurDesc, DISPLAY_FACTOR,
+					RES_SCALE (DISPLAY_FACTOR_US / 4), radius);
+			}
+		}
+	}
 	
 	index = pSolarSysState->FirstPlanetIndex;
 	for (;;)
@@ -2619,14 +3398,17 @@ DrawSystem (SIZE radius, BOOLEAN IsInnerSystem)
 	}
 
 	// Draw the planet orbits or moon orbits
-	for (i = pBaseDesc->pPrevDesc->NumPlanets, pCurDesc = pBaseDesc;
-			i; --i, ++pCurDesc)
+	if (!optOrbitingPlanets || !optHighVisPlanets)
 	{
-		if (IsInnerSystem)
-			DrawOrbit (pCurDesc, 2, 1, 2);
-		else
-			DrawOrbit (pCurDesc, DISPLAY_FACTOR,
+		for (i = pBaseDesc->pPrevDesc->NumPlanets, pCurDesc = pBaseDesc;
+			i; --i, ++pCurDesc)
+		{
+			if (IsInnerSystem)
+				DrawOrbit (pCurDesc, 2, 1, 2);
+			else
+				DrawOrbit (pCurDesc, DISPLAY_FACTOR,
 					RES_SCALE (DISPLAY_FACTOR_US / 4), radius);
+		}
 	}
 
 	if (!optOrbitingPlanets && !optTexturedPlanets)
@@ -2743,6 +3525,21 @@ CreateStarBackGround (RandomContext *SysRNG, FRAME nebula, FRAME junk)
 	num_brt_drawn = NUM_BRT_DRAWN + (hdScaled ? 0 : 60);
 	DrawBackgroundStars (NUM_BRT_PIECES, num_brt_drawn, start_index,
 			SysRNG, junk);
+
+	if (optHighVisPlanets)
+	{
+		RECT r;
+		Color oldColor;
+		Color c = BUILD_COLOR_RGBA (0, 0, 0, 128);
+
+		oldColor = SetContextForeGroundColor (c);
+
+		r.corner = MAKE_POINT (0, 0);
+		r.extent = MAKE_EXTENT (SIS_SCREEN_WIDTH, SIS_SCREEN_HEIGHT);
+		DrawFilledRectangle (&r);
+
+		SetContextForeGroundColor (oldColor);
+	}
 
 	DrawNebula (nebula);
 
@@ -2929,7 +3726,7 @@ GetNamedPlanetaryBody (void)
 	{	// Sa-Matra
 		return GAME_STRING (PLANET_NUMBER_BASE + 32);
 	}
-	else if (CurStarDescPtr->Index > 0
+	else if (EXTENDED && CurStarDescPtr->Index > 0
 			&& matchWorld (pSolarSysState, pSolarSysState->pOrbitalDesc,
 				pSolarSysState->SunDesc[0].PlanetByte, MATCH_PLANET))
 	{
@@ -3067,7 +3864,8 @@ SaveSolarSysLocation (void)
 static BOOLEAN
 DoSolarSysMenu (MENU_STATE *pMS)
 {
-	BOOLEAN select = PulsedInputState.menu[KEY_MENU_SELECT];
+	BOOLEAN select = PulsedInputState.menu[KEY_MENU_SELECT] ||
+			PulsedInputState.menu[MOUSE_BTN_LEFT];
 	BOOLEAN handled;
 
 	if ((GLOBAL (CurrentActivity) & (CHECK_ABORT | CHECK_LOAD))
@@ -3124,7 +3922,7 @@ DoSolarSysMenu (MENU_STATE *pMS)
 	{
 		if (select)
 		{	// 3DO menu jumps to NAVIGATE after a successful submenu run
-			if (optWhichMenu != OPT_PC)
+			if (optWhichMenu != OPT_PC || EXTENDED)
 				pMS->CurState = NAVIGATION;
 			DrawMenuStateStrings (PM_STARMAP, pMS->CurState);
 		}
@@ -3166,7 +3964,8 @@ static BOOLEAN
 DoIpFlight (SOLARSYS_STATE *pSS)
 {
 	//static TimeCount NextTime; unused
-	BOOLEAN cancel = PulsedInputState.menu[KEY_MENU_CANCEL];
+	BOOLEAN cancel = PulsedInputState.menu[KEY_MENU_CANCEL] ||
+			PulsedInputState.menu[MOUSE_BTN_MIDDLE];
 
 	if (pSS->InOrbit)
 	{	// CheckShipLocation() or InitSolarSys() sent us to orbital
@@ -3180,7 +3979,6 @@ DoIpFlight (SOLARSYS_STATE *pSS)
 		DirJoyActive = FALSE;
 		SolarSysMenu ();
 		SetMenuSounds (MENU_SOUND_NONE, MENU_SOUND_NONE);
-
 	}
 	else if (!(GLOBAL(CurrentActivity) & CHECK_ABORT))
 	{

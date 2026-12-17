@@ -58,6 +58,7 @@
 #include "uqm/setup.h"
 #include "uqm/starcon.h"
 #include "libs/math/random.h"
+#include "uqm/imgui/uqm_imgui.h"
 
 BOOLEAN restartGame;
 
@@ -119,7 +120,7 @@ struct options_struct
 	DECL_CONFIG_OPTION(bool,  scanlines);
 	DECL_CONFIG_OPTION(int,   scaler);
 	DECL_CONFIG_OPTION(bool,  showFps);
-	DECL_CONFIG_OPTION(bool,  keepAspectRatio);
+	DECL_CONFIG_OPTION(int,   keepAspectRatio);
 	DECL_CONFIG_OPTION(float, gamma);
 	DECL_CONFIG_OPTION(int,   soundDriver);
 	DECL_CONFIG_OPTION(int,   soundQuality);
@@ -215,6 +216,11 @@ struct options_struct
 	DECL_CONFIG_OPTION(int,   deadZoneLeftP2);
 	DECL_CONFIG_OPTION(int,   deadZoneRightP2);
 	DECL_CONFIG_OPTION(int,   dirJoyP2);
+	DECL_CONFIG_OPTION(int,   mouseInput);
+	DECL_CONFIG_OPTION(bool,  battleMouse);
+	DECL_CONFIG_OPTION(int,   screenShots);
+	DECL_CONFIG_OPTION(bool,  highVisOrbits);
+	DECL_CONFIG_OPTION(bool,  highVisPlanets);
 
 #define INIT_CONFIG_OPTION(name, val) \
 	{ val, false }
@@ -334,7 +340,7 @@ int main(int argc, char** argv)
 		INIT_CONFIG_OPTION(  scanlines,         false ),
 		INIT_CONFIG_OPTION(  scaler,            0 ),
 		INIT_CONFIG_OPTION(  showFps,           false ),
-		INIT_CONFIG_OPTION(  keepAspectRatio,   false ),
+		INIT_CONFIG_OPTION(  keepAspectRatio,   1 ),
 		INIT_CONFIG_OPTION(  gamma,             1.0f ),
 		INIT_CONFIG_OPTION(  soundDriver,       audio_DRIVER_MIXSDL ),
 		INIT_CONFIG_OPTION(  soundQuality,      audio_QUALITY_HIGH ),
@@ -431,6 +437,11 @@ int main(int argc, char** argv)
 		INIT_CONFIG_OPTION(  deadZoneLeftP2,    DEFAULT_DZONE ),
 		INIT_CONFIG_OPTION(  deadZoneRightP2,   DEFAULT_DZONE ),
 		INIT_CONFIG_OPTION(  dirJoyP2,          0 ),
+		INIT_CONFIG_OPTION(  mouseInput,        0 ),
+		INIT_CONFIG_OPTION(  battleMouse,       false ),
+		INIT_CONFIG_OPTION(  screenShots,       0 ),
+		INIT_CONFIG_OPTION(  highVisOrbits,     false ),
+		INIT_CONFIG_OPTION(  highVisPlanets,    false ),
 	};
 	struct options_struct defaults = options;
 	int optionsResult;
@@ -462,15 +473,16 @@ int main(int argc, char** argv)
 
 	if (options.runMode == runMode_version)
 	{
- 		printf ("%d.%d.%d %s\n", UQM_MAJOR_VERSION, UQM_MINOR_VERSION,
+		printf ("%d.%d.%d %s\n", UQM_MAJOR_VERSION, UQM_MINOR_VERSION,
 				UQM_PATCH_VERSION,
-				(resolutionFactor ? "HD " UQM_EXTRA_VERSION : UQM_EXTRA_VERSION));
+				(resolutionFactor ? "HD " UQM_EXTRA_VERSION :
+					UQM_EXTRA_VERSION));
 		log_showBox (false, false);
 		return EXIT_SUCCESS;
 	}
 	
 	log_add (log_User, "The Ur-Quan Masters v%d.%d.%d %s (compiled %s %s)\n"
-	        "This software comes with ABSOLUTELY NO WARRANTY;\n"
+			"This software comes with ABSOLUTELY NO WARRANTY;\n"
 			"for details see the included 'COPYING' file.\n",
 			UQM_MAJOR_VERSION, UQM_MINOR_VERSION,
 			UQM_PATCH_VERSION,
@@ -486,35 +498,30 @@ int main(int argc, char** argv)
 
 	 // Compiler info to help with future debugging.
 #ifdef _MSC_VER
-		printf("MSC_VER: %d\n", _MSC_VER);
-		printf("MSC_FULL_VER: %d\n", _MSC_FULL_VER);
-		printf("MSC_BUILD: %d\n\n", _MSC_BUILD);
-		log_add(log_Info, "MSC_VER: %d\n", _MSC_VER);
-		log_add(log_Info, "MSC_FULL_VER: %d\n", _MSC_FULL_VER);
-		log_add(log_Info, "MSC_BUILD: %d\n", _MSC_BUILD);
+		log_add (log_Info, "MSC_VER: %d", _MSC_VER);
+		log_add (log_Info, "MSC_FULL_VER: %d", _MSC_FULL_VER);
+		log_add (log_Info, "MSC_BUILD: %d", _MSC_BUILD);
 #endif // _MSC_VER
 
 #ifdef __GNUC__
-		printf("GCC_VERSION: %d.%d.%d\n\n", __GNUC__, __GNUC_MINOR__, __GNUC_PATCHLEVEL__);
-		log_add(log_Info, "GCC_VERSION: %d.%d.%d\n", __GNUC__, __GNUC_MINOR__, __GNUC_PATCHLEVEL__);
+		log_add (log_Info, "GCC_VERSION: %d.%d.%d",
+				__GNUC__, __GNUC_MINOR__, __GNUC_PATCHLEVEL__);
 #endif // __GNUC__
 
 #ifdef __clang__
-		printf("CLANG_VERSION: %d.%d.%d\n\n", __clang_major__, __clang_minor__, __clang_patchlevel__);
-		log_add(log_Info, "CLANG_VERSION: %d.%d.%d\n", __clang_major__, __clang_minor__, __clang_patchlevel__);
+		log_add (log_Info, "CLANG_VERSION: %d.%d.%d",
+				__clang_major__, __clang_minor__, __clang_patchlevel__);
 #endif // __clang__
 
-#ifdef __MINGW32__
-		printf("MINGW32_VERSION: %d.%d\n\n", __MINGW32_MAJOR_VERSION, __MINGW32_MINOR_VERSION);
-		log_add(log_Info, "MINGW32_VERSION: %d.%d\n", __MINGW32_MAJOR_VERSION, __MINGW32_MINOR_VERSION);
-#endif // __MINGW32__
+#if defined(__MINGW64__)
+		log_add (log_Info, "MINGW64_VERSION: %d.%d",
+				__MINGW32_MAJOR_VERSION, __MINGW32_MINOR_VERSION);
+#elif defined(__MINGW32__)
+		log_add (log_Info, "MINGW32_VERSION: %d.%d",
+				__MINGW32_MAJOR_VERSION, __MINGW32_MINOR_VERSION);
+#endif
 
-#ifdef __MINGW64__
-		printf("MINGW64_VERSION: %d.%d\n\n", __MINGW32_MAJOR_VERSION, __MINGW32_MINOR_VERSION);
-		log_add(log_Info, "MINGW64_VERSION: %d.%d\n", __MINGW32_MAJOR_VERSION, __MINGW32_MINOR_VERSION);
-#endif // __MINGW64__
-
-		printf("Build Time: %s %s\n\n", __DATE__, __TIME__);
+		log_add (log_Info, "Build Time: %s %s\n", __DATE__, __TIME__);
 
 	if (errBuffer[0] != '\0')
 	{	// Have some saved error to log
@@ -669,6 +676,11 @@ int main(int argc, char** argv)
 	DeadZoneLeftStick[1] = options.deadZoneLeftP2.value;
 	DeadZoneRightStick[1] = options.deadZoneRightP2.value;
 	optDirJoy[1] = options.dirJoyP2.value;
+	optMouseInput = options.mouseInput.value;
+	optBattleMouse = options.battleMouse.value;
+	optScreenShots = options.screenShots.value;
+	optHighVisOrbits = options.highVisOrbits.value;
+	optHighVisPlanets = options.highVisPlanets.value;
 
 	prepareContentDir (options.contentDir, options.addonDir, argv[0]);
 
@@ -708,7 +720,7 @@ int main(int argc, char** argv)
 			SavedHeight = inBounds(options.resolution.height, 200, 1440);
 		}
 
-		if (optKeepAspectRatio)
+		if (optKeepAspectRatio == 2)
 		{
 			float threshold = 0.75f;
 			float ratio = (float)SavedHeight / (float)SavedWidth;
@@ -770,8 +782,8 @@ int main(int argc, char** argv)
 	InitColorMaps ();
 	init_communication ();
 	/* TODO: Once threading is gone, restore initAudio here.
-	   initAudio calls AssignTask, which currently blocks on
-	   ProcessThreadLifecycles... */
+	 *   initAudio calls AssignTask, which currently blocks on
+	 *   ProcessThreadLifecycles... */
 	// initAudio (snddriver, soundflags);
 	// Make sure that the compiler treats multidim arrays the way we expect
 	assert (sizeof (int [NUM_TEMPLATES * NUM_KEYS]) ==
@@ -799,6 +811,9 @@ int main(int argc, char** argv)
 		ProcessUtilityKeys ();
 		ProcessThreadLifecycles ();
 		TFB_FlushGraphics ();
+
+		if (menu_visible)
+			TFB_SwapBuffers (TFB_REDRAW_YES);
 	}
 
 	/* Currently, we use atexit() callbacks everywhere, so we
@@ -806,6 +821,7 @@ int main(int argc, char** argv)
 	 *   tasks might still be using it */
 	if (MainExited)
 	{
+		FreeJournal ();
 		TFB_UninitInput ();
 		unInitAudio ();
 		uninit_communication ();
@@ -963,7 +979,7 @@ static void getDeadzoneConfigValue (struct int_option *option,
 	option->value = res_GetInteger (config_val);
 	option->set = true;
 
-	if (option->value > MAX_DEADZONE || option->value < 0)
+	if (option->value > AXIS_MAX || option->value < 0)
 		option->value = DEFAULT_DZONE;
 }
 
@@ -1000,8 +1016,14 @@ getUserConfigOptions (struct options_struct *options)
 		options->fullscreen.value = res_GetInteger ("config.fullscreen");
 	getBoolConfigValue (&options->scanlines, "config.scanlines");
 	getBoolConfigValue (&options->showFps, "config.showfps");
-	getBoolConfigValue (&options->keepAspectRatio,
-			"config.keepaspectratio");
+
+	if (res_IsInteger ("config.keepaspectratio")
+			&& !options->keepAspectRatio.set)
+	{
+		options->keepAspectRatio.value =
+				res_GetInteger ("config.keepaspectratio");
+	}
+
 	getGammaConfigValue (&options->gamma, "config.gamma");
 
 	getBoolConfigValue (&options->subtitles, "config.subtitles");
@@ -1120,8 +1142,8 @@ getUserConfigOptions (struct options_struct *options)
 		options->dirJoyP1.value = res_GetInteger ("mm.dirJoyP1");
 	}
 
-	getBoolConfigValueXlat (&options->landerHold, "mm.landerHold",
-		OPT_3DO, OPT_PC);
+	/*getBoolConfigValueXlat (&options->landerHold, "mm.landerHold",
+		OPT_3DO, OPT_PC);*/
 	getBoolConfigValueXlat (&options->scrTrans, "mm.scrTransition",
 		OPT_3DO, OPT_PC);
 	if (res_IsInteger ("mm.difficulty") && !options->optDifficulty.set)
@@ -1236,6 +1258,11 @@ getUserConfigOptions (struct options_struct *options)
 
 	getBoolConfigValue (&options->dosMenus, "mm.dosMenus");
 
+	if (res_IsInteger ("mm.mouseInput") && !options->mouseInput.set)
+	{
+		options->mouseInput.value = res_GetInteger ("mm.mouseInput");
+	}
+
 	getBoolConfigValueXlat (&options->hyperSpaceColor, "mm.hyperSpaceColor",
 			OPT_3DO, OPT_PC);
 
@@ -1249,9 +1276,15 @@ getUserConfigOptions (struct options_struct *options)
 		options->dirJoyP2.value = res_GetInteger ("mm.dirJoyP2");
 	}
 
-	memset (&optDeviceArray, 0, sizeof (optDeviceArray));
+	getBoolConfigValue (&options->battleMouse, "mm.battleMouse");
 
-	memset (&optUpgradeArray , 0, sizeof (optUpgradeArray));
+	if (res_IsInteger ("mm.screenShots") && !options->screenShots.set)
+	{
+		options->screenShots.value = res_GetInteger ("mm.screenShots");
+	}
+
+	getBoolConfigValue (&options->highVisOrbits, "mm.highVisOrbits");
+	getBoolConfigValue (&options->highVisPlanets, "mm.highVisPlanets");
 }
 
 enum
@@ -1268,80 +1301,6 @@ enum
 	ACCEL_OPT,
 	SAFEMODE_OPT,
 	RENDERER_OPT,
-	CHEATMODE_OPT,
-	GODMODE_OPT,
-	TDM_OPT,
-	BWARP_OPT,
-	UNLOCKSHIPS_OPT,
-	HEADSTART_OPT,
-	AUTOBUTT_OPT,
-	INFINITERU_OPT,
-	SKIPINTRO_OPT,
-	MENUMUS_OPT,
-	NEBU_OPT,
-	ORBITS_OPT,
-	TEXTPLAN_OPT,
-	DATE_OPT,
-	INFFUEL_OPT,
-	PICKUP_OPT,
-	SUBMENU_OPT,
-	INFCRED_OPT,
-	CUSTBORD_OPT,
-	SEEDTYPE_OPT,
-	EXSEED_OPT,
-	SHIPSEED_OPT,
-	SPHERECOLORS_OPT,
-	SPACEMUSIC_OPT,
-	WHOLEFUEL_OPT,
-	DIRJOY_OPT,
-	LANDHOLD_OPT,
-	SCRTRANS_OPT,
-	DIFFICULTY_OPT,
-	FUELRANGE_OPT,
-	EXTENDED_OPT,
-	NOMAD_OPT,
-	GAMEOVER_OPT,
-	SHIPDIRIP_OPT,
-	HAZCOLORS_OPT,
-	ORZFONT_OPT,
-	CONTYPE_OPT,
-	SISFACEHS_OPT,
-	COLORPLAN_OPT,
-	PLANSTYLE_OPT,
-	STARBACK_OPT,
-	SCANSTYLE_OPT,
-	OSCILLO_OPT,
-	OSCSTYLE_OPT,
-	HYPERSTARS_OPT,
-	LANDSTYLE_OPT,
-	PLANTEX_OPT,
-	SISENGINE_OPT,
-	NOHSENC_OPT,
-	DECLEANSE_OPT,
-	NOMELEEOBJ_OPT,
-	SHOWSTARS_OPT,
-	UNSCALEDSS_OPT,
-	SCANSPH_OPT,
-	SLAUGHTER_OPT,
-	SISADVAP_OPT,
-	MELEETIPS_OPT,
-	MUSICRESUME_OPT,
-	WINDTYPE_OPT,
-	SCATTERELEMS_OPT,
-	SHOWUPG_OPT,
-	FLTPTSYS_OPT,
-	SHIPSTORE_OPT,
-	CAPTNAMES_OPT,
-	DOSMENUS_OPT,
-	MELEE_OPT,
-	LOADGAME_OPT,
-	NEBUVOL_OPT,
-	CLAPAK_OPT,
-	HSCOLOR_OPT,
-	DZLP1_OPT,
-	DZRP1_OPT,
-	DZLP2_OPT,
-	DZRP2_OPT,
 #ifdef NETPLAY
 	NETHOST1_OPT,
 	NETPORT1_OPT,
@@ -1390,79 +1349,6 @@ static struct option longOptions[] =
 	{"accel", 1, NULL, ACCEL_OPT},
 	{"safe", 0, NULL, SAFEMODE_OPT},
 	{"renderer", 1, NULL, RENDERER_OPT},
-	{"kohrstahp", 0, NULL, CHEATMODE_OPT},
-	{"precursormode", 1, NULL, GODMODE_OPT},
-	{"timedilation", 1, NULL, TDM_OPT},
-	{"bubblewarp", 0, NULL, BWARP_OPT},
-	{"unlockships", 0, NULL, UNLOCKSHIPS_OPT},
-	{"headstart", 0, NULL, HEADSTART_OPT},
-	{"autobuttons", 0, NULL, AUTOBUTT_OPT},
-	{"infiniteru", 0, NULL, INFINITERU_OPT},
-	{"skipintro", 0, NULL, SKIPINTRO_OPT},
-	{"mainmenumusic", 0, NULL, MENUMUS_OPT},
-	{"nebulae", 0, NULL, NEBU_OPT},
-	{"orbitingplanets", 0, NULL, ORBITS_OPT},
-	{"texturedplanets", 0, NULL, TEXTPLAN_OPT},
-	{"dateformat", 1, NULL, DATE_OPT},
-	{"infinitefuel", 0, NULL, INFFUEL_OPT},
-	{"partialpickup", 0, NULL, PICKUP_OPT},
-	{"submenu", 0, NULL, SUBMENU_OPT},
-	{"infinitecredits", 0, NULL, INFCRED_OPT},
-	{"customborder", 0, NULL, CUSTBORD_OPT},
-	{"seedtype", 0, NULL, SEEDTYPE_OPT},
-	{"customseed", 1, NULL, EXSEED_OPT},
-	{"shipseed", 0, NULL, SHIPSEED_OPT},
-	{"spherecolors", 0, NULL, SPHERECOLORS_OPT},
-	{"spacemusic", 1, NULL, SPACEMUSIC_OPT},
-	{"wholefuel", 0, NULL, WHOLEFUEL_OPT},
-	{"dirjoystick", 1, NULL, DIRJOY_OPT},
-	{"landerhold", 0, NULL, LANDHOLD_OPT},
-	{"scrtrans", 1, NULL, SCRTRANS_OPT},
-	{"melee", 0, NULL, MELEE_OPT},
-	{"loadgame", 0, NULL, LOADGAME_OPT},
-	{"difficulty", 1, NULL, DIFFICULTY_OPT},
-	{"fuelrange", 1, NULL, FUELRANGE_OPT},
-	{"extended", 0, NULL, EXTENDED_OPT},
-	{"nomad", 1, NULL, NOMAD_OPT},
-	{"gameover", 0, NULL, GAMEOVER_OPT},
-	{"shipdirectionip", 0, NULL, SHIPDIRIP_OPT},
-	{"hazardcolors", 0, NULL, HAZCOLORS_OPT},
-	{"orzcompfont", 0, NULL, ORZFONT_OPT},
-	{"smartautopilot", 0, NULL, SISFACEHS_OPT},
-	{"tintplansphere", 1, NULL, COLORPLAN_OPT},
-	{"planetstyle", 1, NULL, PLANSTYLE_OPT},
-	{"starbackground", 1, NULL, STARBACK_OPT},
-	{"scanstyle", 1, NULL, SCANSTYLE_OPT},
-	{"nonstoposcill", 0, NULL, OSCILLO_OPT},
-	{"scopestyle", 1, NULL, OSCSTYLE_OPT},
-	{"animhyperstars", 0, NULL, HYPERSTARS_OPT},
-	{"landerview", 1, NULL, LANDSTYLE_OPT},
-	{"planettexture", 1, NULL, PLANTEX_OPT},
-	{"sisenginecolor", 1, NULL, SISENGINE_OPT},
-	{"nohqencounters", 0, NULL, NOHSENC_OPT},
-	{"decleanse", 0, NULL, DECLEANSE_OPT},
-	{"nomeleeobstacles", 0, NULL, NOMELEEOBJ_OPT},
-	{"showvisitstars", 0, NULL, SHOWSTARS_OPT},
-	{"unscaledstarsystem", 0, NULL, UNSCALEDSS_OPT},
-	{"spheretype", 1, NULL, SCANSPH_OPT},
-	{"nebulaevol", 1, NULL, NEBUVOL_OPT},
-	{"slaughtermode", 0, NULL, SLAUGHTER_OPT},
-	{"advancedautopilot", 0, NULL, SISADVAP_OPT},
-	{"meleetooltips", 0, NULL, MELEETIPS_OPT},
-	{"musicresume", 1, NULL, MUSICRESUME_OPT},
-	{"windowtype", 1, NULL, WINDTYPE_OPT},
-	{"noclassic", 0, NULL, CLAPAK_OPT},
-	{"scatterelements", 0, NULL, SCATTERELEMS_OPT},
-	{"showupgrades", 0, NULL, SHOWUPG_OPT},
-	{"fleetpointsys", 0, NULL, FLTPTSYS_OPT},
-	{"shipstore", 0, NULL, SHIPSTORE_OPT},
-	{"captainnames", 0, NULL, CAPTNAMES_OPT},
-	{"dosmenus", 0, NULL, DOSMENUS_OPT},
-	{"hyperspacecolor", 1, NULL, HSCOLOR_OPT},
-	{"deadzoneleftp1", 1, NULL, DZLP1_OPT},
-	{"deadzonerightp1", 1, NULL, DZRP1_OPT},
-	{"deadzoneleftp2", 1, NULL, DZLP2_OPT},
-	{"deadzonerightp2", 1, NULL, DZRP2_OPT},
 #ifdef NETPLAY
 	{"nethost1", 1, NULL, NETHOST1_OPT},
 	{"netport1", 1, NULL, NETPORT1_OPT},
@@ -1624,8 +1510,25 @@ parseOptions (int argc, char *argv[], struct options_struct *options)
 				setBoolOption (&options->opengl, false);
 				break;
 			case 'k':
-				setBoolOption (&options->keepAspectRatio, true);
+			{
+				int temp;
+				if (parseIntOption (optarg, &temp, "Aspect Ratio") == -1)
+				{
+					badArg = true;
+					break;
+				}
+				else if (temp < 0 || temp > 2)
+				{
+					saveError ("\nAspect Ratio has to be 0, 1, or 2.\n");
+					badArg = true;
+				}
+				else
+				{
+					options->keepAspectRatio.value = temp;
+					options->keepAspectRatio.set = true;
+				}
 				break;
+			}
 			case 'c':
 				if (!setListOption (&options->scaler, optarg, scalerList))
 				{
@@ -1792,585 +1695,6 @@ parseOptions (int argc, char *argv[], struct options_struct *options)
 			case RENDERER_OPT:
 				options->graphicsBackend = optarg;
 				break;
-			case CHEATMODE_OPT:
-				setBoolOption (&options->cheatMode, true);
-				break;
-			case GODMODE_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp, "God Modes") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 2)
-				{
-					saveError ("\nGod Mode has to be 0, 1, or 2.\n");
-					badArg = true;
-				}
-				else
-				{
-					options->optGodModes.value = temp;
-					options->optGodModes.set = true;
-				}
-				break;
-			}
-			case TDM_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp,
-						"Time Dilation scale") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 2)
-				{
-					saveError ("\nTime Dilation scale has to be "
-							"0, 1, or 2.\n");
-					badArg = true;
-				}
-				else
-				{
-					options->timeDilationScale.value = temp;
-					options->timeDilationScale.set = true;
-				}
-				break;
-			}
-			case BWARP_OPT:
-				setBoolOption (&options->bubbleWarp, true);
-				break;
-			case UNLOCKSHIPS_OPT:
-				setBoolOption (&options->unlockShips, true);
-				break;
-			case HEADSTART_OPT:
-				setBoolOption (&options->headStart, true);
-				break;
-			case AUTOBUTT_OPT:
-				setBoolOption (&options->autoButtons, true);
-				break;
-			case INFINITERU_OPT:
-				setBoolOption (&options->infiniteRU, true);
-				break;
-			case SKIPINTRO_OPT:
-				setBoolOption (&options->skipIntro, true);
-				break;
-			case MENUMUS_OPT:
-				setBoolOption (&options->mainMenuMusic, true);
-				break;
-			case NEBU_OPT:
-				setBoolOption (&options->nebulae, true);
-				break;
-			case ORBITS_OPT:
-				setBoolOption (&options->orbitingPlanets, true);
-				break;
-			case TEXTPLAN_OPT:
-				setBoolOption (&options->texturedPlanets, true);
-				break;
-			case DATE_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp, "Date Format") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 3)
-				{
-					saveError ("\nDate Format has to be 0, 1, 2, or 3.\n");
-					badArg = true;
-				}
-				else
-				{
-					options->optDateFormat.value = temp;
-					options->optDateFormat.set = true;
-				}
-				break;
-			}
-			case INFFUEL_OPT:
-				setBoolOption (&options->infiniteFuel, true);
-				break;
-			case PICKUP_OPT:
-				setBoolOption (&options->partialPickup, true);
-				break;
-			case SUBMENU_OPT:
-				setBoolOption (&options->submenu, true);
-				break;
-			case INFCRED_OPT:
-				setBoolOption (&options->infiniteCredits, true);
-				break;
-			case CUSTBORD_OPT:
-				setBoolOption (&options->customBorder, true);
-				break;
-			case SEEDTYPE_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp, "Seed Type") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 3)
-				{
-					saveError ("\nSeed Type has to be 0, 1, 2, or 3.\n");
-					badArg = true;
-				}
-				else
-				{
-					options->seedType.value = temp;
-					options->seedType.set = true;
-				}
-				break;
-			}
-			case EXSEED_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp, "Custom Seed") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (!SANE_SEED (temp))
-				{
-					saveError ("\nCustom Seed can not be less than %d or "
-							"greater than %d.\n", MIN_SEED, MAX_SEED);
-					badArg = true;
-				}
-				else
-				{
-					options->customSeed.value = temp;
-					options->customSeed.set = true;
-				}
-				break;
-			}
-			case SHIPSEED_OPT:
-				setBoolOption (&options->shipSeed, true);
-				break;
-			case SPHERECOLORS_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp, "Sphere Colors") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 1)
-				{
-					saveError ("\nSphere Colors has to 0 or 1.\n");
-					badArg = true;
-				}
-				else
-				{
-					options->sphereColors.value = temp;
-					options->sphereColors.set = true;
-				}
-				break;
-			}
-			case SPACEMUSIC_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp,
-						"Ambient Space Music") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 2)
-				{
-					saveError ("\nAmbient Space Music has to be "
-							"0, 1, or 2.\n");
-					badArg = true;
-				}
-				else
-				{
-					options->spaceMusic.value = temp;
-					options->spaceMusic.set = true;
-				}
-				break;
-			}
-			case WHOLEFUEL_OPT:
-				setBoolOption (&options->wholeFuel, true);
-				break;
-			case DIRJOY_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp,
-						"Directional Joystick") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 2)
-				{
-					saveError ("\nDirectional Joystick has to be "
-						"0, 1, 2, 3, or 4.\n");
-					badArg = true;
-				}
-				else
-				{
-					options->dirJoyP1.value = temp;
-					options->dirJoyP1.set = true;
-				}
-				break;
-			}
-			case LANDHOLD_OPT:
-				if (!setChoiceOption (&options->landerHold, optarg)) {
-					InvalidArgument (optarg, "--landerhold");
-					badArg = true;
-				}
-				break;
-			case SCRTRANS_OPT:
-				if (!setChoiceOption (&options->scrTrans, optarg)) {
-					InvalidArgument (optarg, "--scrtrans");
-					badArg = true;
-				}
-				break;
-			case DIFFICULTY_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp, "Difficulty") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 3)
-				{
-					saveError ("\nDifficulty has to be 0, 1, 2, or 3.\n");
-					badArg = true;
-				}
-				else {
-					options->optDiffChooser.value = options->optDifficulty.value = temp;
-					if (temp > 2)
-						options->optDifficulty.value = 0;
-					options->optDifficulty.set = true;
-				}
-				break;
-			}
-			case FUELRANGE_OPT:
-			{
-				int temp;
-				if (parseIntOption (
-						optarg, &temp, "Fuel range indicator") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 3)
-				{
-					saveError ("\nFuel range indicator has to be 0, 1, 2,"
-							" or 3.\n");
-					badArg = true;
-				}
-				else
-				{
-					options->optFuelRange.value = temp;
-					options->optFuelRange.set = true;
-				}
-				break;
-			}
-			case EXTENDED_OPT:
-				setBoolOption (&options->extended, true);
-				break;
-			case NOMAD_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp,
-					"Nomad Mode type") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 2)
-				{
-					saveError ("\nNomad Mode has to be "
-						"0, 1, or 2.\n");
-					badArg = true;
-				}
-				else
-				{
-					options->nomad.value = temp;
-					options->nomad.set = true;
-				}
-				break;
-			}
-			case GAMEOVER_OPT:
-				setBoolOption (&options->gameOver, true);
-				break;
-			case SHIPDIRIP_OPT:
-				setBoolOption (&options->shipDirectionIP, true);
-				break;
-			case HAZCOLORS_OPT:
-				setBoolOption (&options->hazardColors, true);
-				break;
-			case ORZFONT_OPT:
-				setBoolOption (&options->orzCompFont, true);
-				break;
-			case CONTYPE_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp,
-						"Controller Type") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 2)
-				{
-					saveError (
-							"\nController type has to be 0, 1, or 2.\n");
-					badArg = true;
-				}
-				else
-				{
-					options->optControllerType.value = temp;
-					options->optControllerType.set = true;
-				}
-				break;
-			}
-			case SISFACEHS_OPT:
-				setBoolOption (&options->smartAutoPilot, true);
-				break;
-			case COLORPLAN_OPT:
-				if (!setChoiceOption (&options->tintPlanSphere, optarg))
-				{
-					InvalidArgument (optarg, "--tintplansphere");
-					badArg = true;
-				}
-				break;
-			case PLANSTYLE_OPT:
-				if (!setChoiceOption (&options->planetStyle, optarg))
-				{
-					InvalidArgument (optarg, "--planetstyle");
-					badArg = true;
-				}
-				break;
-			case STARBACK_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp,
-						"Star Background") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 3)
-				{
-					saveError (
-							"\nStar background has to be between 0-3.\n");
-					badArg = true;
-				}
-				else
-				{
-					options->starBackground.value = temp;
-					options->starBackground.set = true;
-				}
-				break;
-			}
-			case SCANSTYLE_OPT:
-				if (!setChoiceOption (&options->scanStyle, optarg))
-				{
-					InvalidArgument (optarg, "--scanstyle");
-					badArg = true;
-				}
-				break;
-			case OSCILLO_OPT:
-				setBoolOption (&options->nonStopOscill, true);
-				break;
-			case OSCSTYLE_OPT:
-				if (!setChoiceOption (&options->scopeStyle, optarg))
-				{
-					InvalidArgument (optarg, "--scopestyle");
-					badArg = true;
-				}
-				break;
-			case HYPERSTARS_OPT:
-				setBoolOption (&options->hyperStars, true);
-				break;
-			case LANDSTYLE_OPT:
-				{
-					int temp;
-					if (parseIntOption (optarg, &temp, "landerview") == -1)
-					{
-						badArg = true;
-						break;
-					}
-					else if (temp < 0 || temp > 2)
-					{
-						saveError ("\landerview has to be between 0-2\n");
-						badArg = true;
-					}
-					else
-					{
-						options->landerView.value = temp;
-						options->landerView.set = true;
-					}
-					break;
-				}
-			case PLANTEX_OPT:
-				if (strcmp (optarg, "uqm") == 0)
-					setBoolOption (&options->planetTexture, true);
-				else if (strcmp (optarg, "3do") == 0)
-					setBoolOption (&options->planetTexture, false);
-				else
-				{
-					InvalidArgument (optarg, "--planettexture");
-					saveError ("\nPlanet Texture can only be set to '3do' "
-							"or 'uqm'\n");
-					badArg = true;
-				}
-				break;
-			case SISENGINE_OPT:
-				if (!setChoiceOption (&options->flagshipColor, optarg))
-				{
-					InvalidArgument (optarg, "--sisenginecolor");
-					badArg = true;
-				}
-				break;
-			case NOHSENC_OPT:
-				setBoolOption (&options->noHQEncounters, true);
-				break;
-			case DECLEANSE_OPT:
-				setBoolOption (&options->deCleansing, true);
-				break;
-			case NOMELEEOBJ_OPT:
-				setBoolOption (&options->meleeObstacles, true);
-				break;
-			case SHOWSTARS_OPT:
-				setBoolOption (&options->showVisitedStars, true);
-				break;
-			case UNSCALEDSS_OPT:
-				setBoolOption (&options->unscaledStarSystem, true);
-				break;
-			case SCANSPH_OPT:
-			{
-				int temp;
-				if (parseIntOption(optarg, &temp, "Sphere Type") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 2)
-				{
-					saveError("\nSphere Type has to be between 0-2\n");
-					badArg = true;
-				}
-				else
-				{
-					options->sphereType.value = temp;
-					options->sphereType.set = true;
-				}
-				break;
-			}
-			case SLAUGHTER_OPT:
-				setBoolOption (&options->slaughterMode, true);
-				break;
-			case SISADVAP_OPT:
-				setBoolOption (&options->advancedAutoPilot, true);
-				break;
-			case MELEETIPS_OPT:
-				setBoolOption (&options->meleeToolTips, true);
-				break;
-			case MUSICRESUME_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp, "Music Resume") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 2)
-				{
-					saveError ("\nMusic Resume has to be between 0-2\n");
-					badArg = true;
-				}
-				else
-				{
-					options->musicResume.value = temp;
-					options->musicResume.set = true;
-				}
-				break;
-			}
-			case WINDTYPE_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp, "Window Type") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 2)
-				{
-					saveError ("\nWindow type has to be between 0-2\n");
-					badArg = true;
-				}
-				else
-				{
-					options->windowType.value = temp;
-					options->windowType.set = true;
-				}
-				break;
-			}
-			case SCATTERELEMS_OPT:
-				setBoolOption (&options->scatterElements, true);
-				break;
-			case SHOWUPG_OPT:
-				setBoolOption (&options->showUpgrades, true);
-				break;
-			case FLTPTSYS_OPT:
-				setBoolOption (&options->fleetPointSys, true);
-				break;
-			case SHIPSTORE_OPT:
-				setBoolOption (&options->shipStore, true);
-				break;
-			case CAPTNAMES_OPT:
-				setBoolOption (&options->captainNames, true);
-				break;
-			case DOSMENUS_OPT:
-				setBoolOption (&options->dosMenus, true);
-				break;
-			case HSCOLOR_OPT:
-				if (!setChoiceOption (&options->flagshipColor, optarg))
-				{
-					InvalidArgument (optarg, "--hyperspacecolor");
-					badArg = true;
-				}
-				break;
-			case MELEE_OPT:
-				optSuperMelee = TRUE;
-				break;
-			case LOADGAME_OPT:
-				optLoadGame = TRUE;
-				break;
-			case NEBUVOL_OPT:
-			{
-				int temp;
-				if (parseIntOption (optarg, &temp, "Nebulae Volume") == -1)
-				{
-					badArg = true;
-					break;
-				}
-				else if (temp < 0 || temp > 50)
-				{
-					saveError ("\nNebulae volume has to be between 0-50\n");
-					badArg = true;
-				}
-				else
-				{
-					options->nebulaevol.value = temp;
-					options->nebulaevol.set = true;
-				}
-				break;
-			}
-			case DZLP1_OPT:
-			case DZRP1_OPT:
-			case DZLP2_OPT:
-			case DZRP2_OPT:
-				saveError ("\nEditing Deadzone in commandline has not yet been"
-						" implemented\n");
-				badArg = true;
-			case CLAPAK_OPT:
-				optNoClassic = TRUE;
-				break;
 #ifdef NETPLAY
 			case NETHOST1_OPT:
 				netplayOptions.peer[0].isServer = false;
@@ -2501,8 +1825,7 @@ usage (FILE *out, const struct options_struct *defaults)
 			boolOptString (&defaults->opengl));
 	log_add (log_User, "  -x, --nogl (default: %s)",
 			boolNotOptString (&defaults->opengl));
-	log_add (log_User, "  -k, --keepaspectratio (default: %s)",
-			boolOptString (&defaults->keepAspectRatio));
+	log_add (log_User, "  -k, --keepaspectratio (default: 1)");
 	log_add (log_User, "  -c, --scale=MODE (bilinear, biadapt, biadv, "
 			"triscan, hq or none (default) )");
 	log_add (log_User, "  -b, --meleezoom=MODE (step, aka pc, or smooth, "
@@ -2559,206 +1882,6 @@ usage (FILE *out, const struct options_struct *defaults)
 	log_add (log_User, "  --scroll    : ff/frev during comm.  pc=per-page, "
 			"3do=smooth (default: %s)",
 			choiceOptString (&defaults->smoothScroll));
-
-	log_add (log_User, "\nThe following options are MegaMod specific\n");
-
-	log_add (log_User, "  --kohrstahp : Stops Kohr-Ah advancing. "
-			"(default: %s)", boolOptString (&defaults->cheatMode));
-	log_add(log_User, "  --precursormode : =1 Infinite ship battery. =2 No damage"
-			"=3 Infinite ship battery and no damage (default: 0)");
-	log_add (log_User, "  --timedilation : =1 Time is slowed down times 6. "
-			"=2 Time is sped up times 5 (default: 0)");
-	log_add (log_User, "  --bubblewarp : Instantaneous travel to any point on "
-			"the Starmap. (default: %s)",
-			boolOptString (&defaults->bubbleWarp));
-	log_add (log_User, "  --unlockships : Allows you to purchase ships that you"
-			"can't normally acquire in the main game. (default: %s)",
-			boolOptString (&defaults->unlockShips));
-	log_add (log_User, "  --headstart : Gives you an extra storage bay full of"
-			"minerals, Fwiffo, and the Moonbase during a new game (default: %s)",
-			boolOptString (&defaults->headStart));
-	log_add (log_User, "  --autobuttons : Automatically detect gamepad "
-			"button type to display (default: %s)",
-			boolOptString (&defaults->autoButtons));
-	log_add (log_User, "  --infiniteru : Gives you infinite R.U. as long as the"
-			"cheat is on (default: %s)",
-			boolOptString (&defaults->infiniteRU));
-	log_add (log_User, "  --skipintro : Skips the intro and Logo fmv "
-			"(default: %s)",
-			boolOptString (&defaults->skipIntro));
-	log_add (log_User, "  --mainmenumusic : Switches the main menu"
-			"music on/off (default: %s)",
-			boolOptString (&defaults->mainMenuMusic));
-	log_add (log_User, "  --nebulae : Enables/Disables nebulae in"
-			"star systems (default: %s)",
-			boolOptString (&defaults->nebulae));
-	log_add (log_User, "  --orbitingplanets : Enables/Disables orbiting"
-		"planets in star systems (default: %s)",
-			boolOptString (&defaults->orbitingPlanets));
-	log_add (log_User, "  --texturedplanets : Enables/Disables textured"
-			"planets in star systems (default: %s)",
-			boolOptString (&defaults->texturedPlanets));
-	log_add (log_User, "  --infinitefuel : Infinite fuel in the"
-			"main game (default: %s)",
-			boolOptString (&defaults->infiniteFuel));
-	log_add (log_User, "  --partialpickup : Enables/Disables partial"
-			"mineral pickup  (default: %s)",
-			boolOptString (&defaults->partialPickup));
-	log_add (log_User, "  --submenu : Enables/Disables mineral and star"
-			"map keys submenu  (default: %s)",
-			boolOptString (&defaults->submenu));
-	log_add (log_User, "  --dateformat : 0: MMM DD.YYYY | 1: MM.DD.YYYY | "
-			"2: DD MMM.YYYY | 3: DD.MM.YYYY (default: 0)");
-	log_add (log_User, "  --infinitecredits: Gives you infinite Melnorme"
-			"Credits  (default: %s)",
-			boolOptString (&defaults->infiniteCredits));
-	log_add (log_User, "  --melee : Takes you straight to Super Melee"
-			"after the splash screen.");
-	log_add (log_User, "  --loadgame : Takes you straight to the Load"
-			"Game sceen after the splash screen.");
-	log_add (log_User, "  --customborder : Enables the custom border"
-			"frame. (default: %s)",
-			boolOptString (&defaults->customBorder));
-	log_add (log_User, "  --seedtype: 0: Default seed | 1: Seed planets "
-			"| 2: Seed Melnorme/Rainbow/Quasispace "
-			"| 3: Seed Starmap (default: 0)");
-	log_add (log_User, "  --customseed=# : Allows you to customize the "
-			"internal seed used to generate the solar systems in-game."
-			" (default: 16807)");
-	log_add (log_User, "  --shipseed: Seed the ships assigned to each "
-			"race. Uses --customseed value (default %s)",
-			boolOptString (&defaults->shipSeed));
-	log_add (log_User, "  --spherecolors: 0: Default colors "
-			"| 1: StarSeed colors (default: 0)");
-	log_add (log_User, "  --spacemusic #: Enables localized music for "
-			"aliens when you are in their sphere of influence\n"
-			"0: Default (OFF) | 1: No Spoilers | 2: Spoilers");
-	log_add (log_User, "  --wholefuel : Enables the display of the whole "
-			"fuel value in the ship status (default: %s)",
-			boolOptString (&defaults->wholeFuel));
-	log_add (log_User, "  --dirjoystick : Enables the use of directional"
-			"joystick controls (default: 0)");
-	log_add (log_User, "  --landerhold : Switch between PC/3DO max lander "
-			"hold, pc=64, 3do=50 (default: %s)",
-			choiceOptString (&defaults->landerHold));
-	log_add (log_User, "  --scrtrans : Screen transitions, "
-			"pc=instantaneous, 3do=crossfade (default: %s)",
-			choiceOptString (&defaults->scrTrans));
-	log_add (log_User, "  --difficulty : 0: Normal | 1: Easy | 2: Hard"
-			"| 3: Choose at Start (default: 0)");
-	log_add (log_User, "  --fuelrange : Enables extra fuel range "
-			"indicators : 0: No indicators | 1: Fuel range at destination "
-			"| 2: Remaining fuel range to Sol | 3: Both option 1 and 2 "
-			"enabled simultaneously (default: 0)");
-	log_add (log_User, "  --extended : Enables Extended Edition"
-			"features (default: %s)",
-			boolOptString (&defaults->extended));
-	log_add (log_User, "  --nomad : Enables 'Nomad Mode' (No Starbase) : "
-			"0: Off | 1: Easy | 2: Normal (default: 0)");
-	log_add (log_User, "  --gameover : Enables Game Over cutscenes "
-			"(default: %s)", boolOptString (&defaults->gameOver));
-	log_add (log_User, "  --shipdirectionip : Enable NPC ships in IP"
-			"to face their direction of travel (default: %s)",
-			boolOptString (&defaults->shipDirectionIP));
-	log_add (log_User, "  --hazardcolors : Enable colored text based on"
-			"hazard severity when viewing planetary scans (default: %s)",
-			boolOptString (&defaults->hazardColors));
-	log_add (log_User, "  --orzcompfont : Enable alternate font for"
-			"untranslatable Orz speech (default: %s)",
-			boolOptString (&defaults->orzCompFont));
-	log_add (log_User, "  --smartautopilot : Activating Auto-Pilot "
-			"within Solar System pilots the Flagship out via the shortest "
-			"route. (default: %s)",
-			boolOptString (&defaults->smartAutoPilot));
-	log_add (log_User, "  --controllertype : 0: Keyboard | 1: Xbox | "
-			"2: PlayStation 4 (default: 0)");
-	log_add (log_User, "  --tintplansphere : Tint the planet sphere"
-			" with scan color during scan (default: %s)",
-			choiceOptString (&defaults->tintPlanSphere));
-	log_add (log_User, "  --planetstyle : Choose between PC or 3DO planet"
-			" color and shading (default: %s)",
-			choiceOptString (&defaults->planetStyle));
-	log_add (log_User, "  --starbackground : Set the background stars"
-			" in solar system between PC, 3DO, UQM, or HD-mod patterns "
-			"(default: pc)");
-	log_add (log_User, "  --scanstyle : Choose between PC or 3DO scanning"
-			" types (default: %s)",
-			choiceOptString (&defaults->scanStyle));
-	log_add (log_User, "  --nonstoposcill : Oscilloscope uses both voice "
-			" and music data (default: %s)",
-			boolOptString (&defaults->nonStopOscill));
-	log_add (log_User, "  --scopestyle : Choose between either the PC or"
-			" 3DO oscilloscope type (default: %s)",
-			choiceOptString (&defaults->scopeStyle));
-	log_add (log_User, "  --animhyperstars : HD only - Use old HD-mod "
-			"animated HyperSpace stars (default: %s)",
-			boolOptString (&defaults->hyperStars));
-	log_add (log_User, "  --landerview : Choose between either the PC or"
-			" 3DO lander view (default: 1)");
-	log_add (log_User, "  --planettexture : Choose between either 3DO or"
-			" UQM planet map texture [when not using custom seed] "
-			"(default: 3do)");
-	log_add (log_User, "  --sisenginecolor : Choose between either the PC"
-			" or 3DO Flagship engine color (default: %s)",
-			choiceOptString (&defaults->flagshipColor));
-	log_add (log_User, "  --nohqencounters : Disables HyperSpace "
-			"encounters (default: %s)",
-			boolOptString (&defaults->noHQEncounters));
-	log_add (log_User, "  --decleanse : Moves the Death March 100 years"
-			" ahead from its actual start date [does not work once the"
-			" Death March has started] (default: %s)",
-			boolOptString (&defaults->deCleansing));
-	log_add (log_User, "  --nomeleeobstacles : Removes the planet and "
-			"asteroids from Super Melee (default: %s)",
-			boolOptString (&defaults->meleeObstacles));
-	log_add (log_User, "  --showvisitstars : Dim visited stars on the "
-			" StarMap and encase the star name in parenthesis "
-			"(default: %s)", boolOptString (&defaults->showVisitedStars));
-	log_add (log_User, "  --unscaledstarsystem : Show the classic HD-mod "
-			" Beta Star System view (default: %s)",
-			boolOptString (&defaults->unscaledStarSystem));
-	log_add (log_User, "  --spheretype : Choose between PC, 3DO, or UQM"
-			" scan sphere styles (default: %s)",
-			choiceOptString (&defaults->sphereType));
-	log_add (log_User, "--nebulaevol=VOLUME (0-50, default 11)");
-	log_add (log_User, "--slaughtermode : Affect a race's SOI by "
-			"destroying their ships in battle (default: %s)",
-			boolOptString (&defaults->slaughterMode));
-	log_add (log_User, "  --advancedautopilot : Finds the route that uses"
-			"the least amount of fuel through HyperSpace or QuasiSpace "
-			"and Auto-Pilots the Flagship on the best route (default: %s)",
-			boolOptString (&defaults->advancedAutoPilot));
-	log_add (log_User, "  --meleetooltips : Show SC1-style ship"
-			"description tooltips at the bottom of the Super-Melee screen"
-			"when picking a ship for your fleet (default: %s)",
-			boolOptString (&defaults->meleeToolTips));
-	log_add (log_User, "  --musicresume : Resumes the music"
-			"in UQM where it last left off : 0: Off | 1: 5 Minutes | "
-			"2: Indefinite (default: 0)");
-	log_add (log_User, "  --windowtype : Choose between DOS, 3DO or "
-			"UQM window types : 0: DOS | 1: 3DO | 2: UQM (default: 0)");
-	log_add (log_User, "  --scatterelements : Scatter a percentage of the"
-			"elements in the lander's cargo hold onto the planet's surface"
-			" when the lander explodes (default: %s)",
-			boolOptString (&defaults->scatterElements));
-	log_add (log_User, "  --showupgrades : Show lander upgrade graphics "
-			"when exploring planets (default: %s)",
-			boolOptString (&defaults->showUpgrades));
-	log_add (log_User, "  --fleetpointsys : Restrict the amount of ships "
-			"that can be purchased via their melee points (default: %s)",
-			boolOptString (&defaults->fleetPointSys));
-	log_add (log_User, "  --shipstore : Enable a storage queue accessed "
-			"at the shipyard (default: %s)",
-			boolOptString (&defaults->shipStore));
-	log_add (log_User, "  --captainnames : Display captain names "
-			"at shipyard (default: %s)",
-			boolOptString (&defaults->captainNames));
-	log_add (log_User, "  --dosmenus : Display DOS style menu in shipyard "
-			"in place of SIS window (default: %s)",
-			boolOptString (&defaults->dosMenus));
-	log_add (log_User, "  --hyperspacecolor : Choose between either the PC"
-			" or 3DO Flagship engine color (default: %s)",
-			choiceOptString (&defaults->hyperSpaceColor));
 
 	log_setOutput (old);
 }

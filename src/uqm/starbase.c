@@ -36,9 +36,43 @@
 #include "planets/planets.h"
 #include <math.h>
 #include "util.h"
+#include "libs/inplib.h"
 
+RECT BaseRects[NUM_STARBASE_STRINGS];
+BOOLEAN AtStarBase = FALSE;
 
 static void CleanupAfterStarBase (void);
+
+static void
+InitBaseTextRects (void)
+{
+	BYTE i;
+	TEXT t;
+	CONTEXT oldContext;
+	FONT oldFont;
+	COUNT text_base_y = RES_SCALE (106 + 28);
+	COUNT text_spacing_y = RES_SCALE (23 - 4);
+
+	oldContext = SetContext (ScreenContext);
+	oldFont = SetContextFont (StarConFont);
+
+	memset (BaseRects, 0, sizeof (BaseRects));
+
+	t.baseline.x = RES_SCALE (73 - 4) + SAFE_X;
+	t.align = ALIGN_CENTER;
+	t.CharCount = (COUNT)~0;
+
+	for (i = TALK_COMMANDER; i < NUM_STARBASE_STRINGS; ++i)
+	{
+		t.baseline.y = text_base_y + SAFE_Y + (text_spacing_y * i);
+		t.pStr = GAME_STRING (STARBASE_STRING_BASE + 1 + i);
+
+		BaseRects[i] = font_GetTextRect (&t);
+	}
+
+	SetContextFont (oldFont);
+	SetContext (oldContext);
+}
 
 static void
 DrawBaseStateStrings (STARBASE_STATE OldState, STARBASE_STATE NewState)
@@ -319,6 +353,8 @@ DoStarBase (MENU_STATE *pMS)
 	}
 	SetMenuSounds (MENU_SOUND_ARROWS, MENU_SOUND_SELECT);
 
+	AtStarBase = TRUE;
+
 	if (!pMS->Initialized)
 	{
 		LastActivity &= ~CHECK_LOAD;
@@ -344,6 +380,7 @@ DoStarBase (MENU_STATE *pMS)
 		SetContextBackGroundColor (BLACK_COLOR);
 		ClearDrawable ();
 		rotateStarbase (pMS, pMS->CurFrame);
+		InitBaseTextRects ();
 		DrawBaseStateStrings ((STARBASE_STATE)~0, pMS->CurState);
 		ScreenTransition (optScrTrans, NULL);
 
@@ -353,11 +390,14 @@ DoStarBase (MENU_STATE *pMS)
 
 		UnbatchGraphics ();
 	}
-	else if (PulsedInputState.menu[KEY_MENU_SELECT])
+	else if (PulsedInputState.menu[KEY_MENU_SELECT]
+			|| MouseClicker (BaseRects[pMS->CurState], ScreenContext))
 	{
 ExitStarBase:
 		DestroyDrawable (ReleaseDrawable (pMS->CurFrame));
 		pMS->CurFrame = 0;
+
+		AtStarBase = FALSE;
 
 		SetMusicPosition ();
 
@@ -423,15 +463,42 @@ ExitStarBase:
 		STARBASE_STATE NewState;
 
 		NewState = pMS->CurState;
-		if (PulsedInputState.menu[KEY_MENU_LEFT] || PulsedInputState.menu[KEY_MENU_UP])
+		if (PulsedInputState.menu[KEY_MENU_LEFT]
+				|| PulsedInputState.menu[KEY_MENU_UP])
 		{
 			if (NewState-- == TALK_COMMANDER)
 				NewState = DEPART_BASE;
 		}
-		else if (PulsedInputState.menu[KEY_MENU_RIGHT] || PulsedInputState.menu[KEY_MENU_DOWN])
+		else if (PulsedInputState.menu[KEY_MENU_RIGHT]
+				|| PulsedInputState.menu[KEY_MENU_DOWN])
 		{
 			if (NewState++ == DEPART_BASE)
 				NewState = TALK_COMMANDER;
+		}
+
+		if (SetMouseContext (ScreenContext))
+		{
+			BYTE i;
+			int cursor = CURSOR_POINTER;
+			BYTE hovered_item = NewState;
+
+			for (i = 0; i < NUM_STARBASE_STRINGS; i++)
+			{
+				if (MouseInRect (BaseRects[i]))
+				{
+					hovered_item = i;
+					cursor = CURSOR_POINTER_HILITE;
+					break;
+				}
+			}
+
+			UQM_SetCursor (cursor);
+
+			if (hovered_item != NewState)
+			{
+				NewState = hovered_item;
+				PlayMenuSound (MENU_SOUND_MOVE);
+			}
 		}
 
 		BatchGraphics ();

@@ -249,7 +249,7 @@ debugKeyPressedSynchronous (void)
 	{
 		printf("Debug Key Activated\n\n");
 		equipShip ();
-		showSpheres (FALSE);
+		//showSpheres (FALSE);
 		SET_GAME_STATE (KNOW_QS_PORTAL, ~0);
 		SET_GAME_STATE (KNOW_HOMEWORLD, ~0);
 	}
@@ -1930,7 +1930,7 @@ dumpStrings (FILE *out)
 	
 	if (GAMESTR_COUNT != numStrings) {
 		fprintf(stderr, "Warning: GAMESTR_COUNT is %i, but GameStrings "
-				"contains %d strings.\n", GAMESTR_COUNT, numStrings);
+				"contains %ld strings.\n", GAMESTR_COUNT, numStrings);
 	}
 
 	categoryI = 0;
@@ -1938,7 +1938,7 @@ dumpStrings (FILE *out)
 		while (categoryI < numCategories &&
 				stringI >= categories[categoryI + 1].base)
 			categoryI++;
-		fprintf(out, "[ %s + %d ]  %s\n", categories[categoryI].name,
+		fprintf(out, "[ %s + %ld ]  %s\n", categories[categoryI].name,
 				stringI - categories[categoryI].base, GAME_STRING((COUNT)stringI));
 	}
 }

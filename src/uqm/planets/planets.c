@@ -37,6 +37,7 @@
 #include "libs/graphics/gfx_common.h"
 #include "../gendef.h"
 #include "uqm/gamestr.h"
+#include "libs/inplib.h"
 
 
 // PlanetOrbitMenu() items
@@ -157,10 +158,8 @@ DestroyOrbitStruct (PLANET_ORBIT* Orbit, SIZE height)
 	{
 		HFree (Orbit->ShadeColors);
 		Orbit->ShadeColors = NULL;
-	}	
+	}
 }
-
-
 
 static void
 CreatePlanetContext (void)
@@ -562,7 +561,7 @@ LoadPlanet (FRAME SurfDefFrame)
 	}
 	else
 	{
-	 	DrawOrbitalDisplay (DRAW_ORBITAL_FULL);
+		DrawOrbitalDisplay (DRAW_ORBITAL_FULL);
 	}
 }
 
@@ -615,6 +614,8 @@ FreePlanet (void)
 	pSolarSysState->SysInfo.PlanetInfo.DiscoveryString = 0;
 	FreeLanderFont (&pSolarSysState->SysInfo.PlanetInfo);
 
+	pSolarSysState->InOrbit = FALSE;
+
 	// Need to make sure our own CONTEXTs are not active because
 	// we will destroy them now
 	SetContext (SpaceContext);
@@ -645,7 +646,8 @@ FreeLanderFont (PLANET_INFO *info)
 static BOOLEAN
 DoPlanetOrbit (MENU_STATE *pMS)
 {
-	BOOLEAN select = (BOOLEAN)PulsedInputState.menu[KEY_MENU_SELECT];
+	BOOLEAN select = (BOOLEAN)(PulsedInputState.menu[KEY_MENU_SELECT]
+			|| MouseButton (MOUSE_LFT));
 	BOOLEAN handled;
 
 	if ((GLOBAL (CurrentActivity) & (CHECK_ABORT | CHECK_LOAD))

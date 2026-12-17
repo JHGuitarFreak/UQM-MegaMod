@@ -354,7 +354,9 @@ ImproveBomb (RESPONSE_REF R)
 	if (CheckAlliance (CHMMR_SHIP) != GOOD_GUY)
 		Response (other_assistance, ImproveBomb);
 	Response (proceed, ExitConversation);
-	Response (perhaps_not_install, ExitConversation);
+
+	if (EXTENDED)
+		Response (perhaps_not_install, ExitConversation);
 }
 
 static void
@@ -705,7 +707,7 @@ init_chmmr_comm (void)
 
 	chmmr_desc.AlienTextBaseline.x = TEXT_X_OFFS + (SIS_TEXT_WIDTH >> 1);
 	chmmr_desc.AlienTextBaseline.y = 0;
-	chmmr_desc.AlienTextWidth = SIS_TEXT_WIDTH - RES_SCALE (16);
+	chmmr_desc.AlienTextWidth = SIS_TEXT_WIDTH - 16;
 
 	setSegue (Segue_peace);
 	retval = &chmmr_desc;

@@ -286,6 +286,7 @@ DrawBorderPadding (DWORD videoWidth)
 	SetContext (OldContext);
 }
 
+
 void
 DrawRadarBorder (void)
 {

@@ -28,11 +28,18 @@
 #include "nameref.h"
 #include "libs/graphics/widgets.h"
 #include "supermelee/netplay/netoptions.h"
+#include "uqm/util.h"
+#include "colors.h"
+#include "sounds.h"
+#include "libs/inplib.h"
 
-#define MCD_WIDTH RES_SCALE (260) 
-#define MCD_HEIGHT RES_SCALE (110) 
+#define MCD_WIDTH RES_SCALE (260)
+#define MCD_HEIGHT RES_SCALE (110)
 
-#define MENU_FRAME_RATE (ONE_SECOND / 20)
+#define MENU_FRAME_RATE (ONE_SECOND / 30)
+
+#define SCREEN_CENTER RES_SCALE (RES_DESCALE (SCREEN_WIDTH) / 2)
+#define TEXT_STEP RES_SCALE (7)
 
 typedef struct connect_dialog_state
 {
@@ -79,13 +86,41 @@ MCD_DrawMenuScreen (WIDGET *_self, int x, int y)
 	int widget_index, widget_y;
 
 	WIDGET_MENU_SCREEN *self = (WIDGET_MENU_SCREEN *)_self;
+
+	if (self->widget_rects)
+	{
+		HFree (self->widget_rects);
+		self->widget_rects = NULL;
+	}
+	self->widget_rects = HCalloc (self->num_children * sizeof (RECT));
 	
-	widget_y = y + RES_SCALE (8); 
+	widget_y = y + RES_SCALE (8);
 	for (widget_index = 0; widget_index < self->num_children; widget_index++)
 	{
 		WIDGET *c = self->child[widget_index];
+
+		if (self->widget_rects)
+		{
+			RECT rect = { {0, 0}, {0, 0} };
+			switch (c->tag)
+			{
+			case WIDGET_TYPE_BUTTON:
+				rect = ((WIDGET_BUTTON *)c)->hover_rect;
+				break;
+			case WIDGET_TYPE_SLIDER:
+				rect = ((WIDGET_SLIDER *)c)->hover_rect;
+				break;
+			case WIDGET_TYPE_TEXTENTRY:
+				rect = ((WIDGET_TEXTENTRY *)c)->hover_rect;
+				break;
+			default:
+				break;
+			}
+			self->widget_rects[widget_index] = rect;
+		}
+
 		(*c->draw)(c, x, widget_y);
-		widget_y += (*c->height)(c) + RES_SCALE (8); 
+		widget_y += (*c->height)(c) + RES_SCALE (6);
 	}
 }
 
@@ -95,14 +130,14 @@ MCD_DrawButton (WIDGET *_self, int x, int y)
 	WIDGET_BUTTON *self = (WIDGET_BUTTON *)_self;
 	Color oldtext;
 	Color inactive, selected;
-	FONT  oldfont = SetContextFont (StarConFont);
+	FONT  oldfont = SetContextFont (PlayerFont);
 	FRAME oldFontEffect = SetContextFontEffect (NULL);
 	TEXT t;
-	
-	selected = MENU_HIGHLIGHT_COLOR;
-	inactive = MENU_TEXT_COLOR;
 
-	t.baseline.x = RES_SCALE (160);
+	selected = WIDGET_ACTIVE_COLOR;
+	inactive = WIDGET_INACTIVE_COLOR;
+
+	t.baseline.x = x;
 	t.baseline.y = y;
 	t.align = ALIGN_CENTER;
 	t.CharCount = ~0;
@@ -120,6 +155,8 @@ MCD_DrawButton (WIDGET *_self, int x, int y)
 	SetContextFont (oldfont);
 	SetContextForeGroundColor (oldtext);
 	(void) x;
+
+	self->hover_rect = font_GetTextRect (&t);
 }
 
 static void
@@ -133,13 +170,14 @@ MCD_DrawSlider (WIDGET *_self, int x, int y)
 	TEXT t;
 	RECT r;
 	int tick = RES_SCALE (RES_DESCALE (MCD_WIDTH) / 8);
-	
-	default_color = MENU_TEXT_COLOR;
-	selected = MENU_HIGHLIGHT_COLOR;
+	int slider_width;
 
-	t.baseline.x = x;
+	default_color = WIDGET_INACTIVE_SELECTED_COLOR;
+	selected = WIDGET_ACTIVE_COLOR;
+
+	t.baseline.x = x - TEXT_STEP;
 	t.baseline.y = y;
-	t.align = ALIGN_LEFT;
+	t.align = ALIGN_RIGHT;
 	t.CharCount = ~0;
 	t.pStr = self->category;
 	if (widget_focus == _self)
@@ -152,21 +190,27 @@ MCD_DrawSlider (WIDGET *_self, int x, int y)
 	}
 	font_DrawText (&t);
 
-	r.corner.x = t.baseline.x + 3 * tick;
+	self->hover_rect = font_GetTextRect (&t);
+
+	// Slider Bar
+	r.corner.x = x + TEXT_STEP;
 	r.corner.y = t.baseline.y - RES_SCALE (4);
 	r.extent.height = RES_SCALE (2);
-	r.extent.width = 3 * tick;
+	r.extent.width = 2 * tick;
+	slider_width = r.corner.x + r.extent.width;
 	DrawFilledRectangle (&r);
 
+	self->hover_rect.extent.width = slider_width - self->hover_rect.corner.x;
+
+	// Slider Indicator
 	r.extent.width = RES_SCALE (3);
 	r.extent.height = RES_SCALE (8);
 	r.corner.y = t.baseline.y - RES_SCALE (7);
-	r.corner.x = t.baseline.x + 3 * tick + (3 * tick *
-			(self->value - self->min) / (self->max - self->min))
-			- RES_SCALE (1);
+	r.corner.x = x + TEXT_STEP + (2 * tick * (self->value - self->min) /
+			(self->max - self->min)) - (RES_SCALE (3) >> 1);
 	DrawFilledRectangle (&r);
 
-	(*self->draw_value)(self, t.baseline.x + 7 * tick, t.baseline.y);
+	(*self->draw_value)(self, slider_width, t.baseline.y);
 
 	SetContextFontEffect (oldFontEffect);
 	SetContextFont (oldfont);
@@ -178,20 +222,22 @@ MCD_DrawTextEntry (WIDGET *_self, int x, int y)
 {
 	WIDGET_TEXTENTRY *self = (WIDGET_TEXTENTRY *)_self;
 	Color oldtext;
-	Color inactive, default_color, selected;
+	Color inactive, default_color, selected, editing;
 	FONT  oldfont = SetContextFont (PlayerFont);
 	FRAME oldFontEffect = SetContextFontEffect (NULL);
 	TEXT t;
-	
-	default_color = MENU_TEXT_COLOR;
-	selected = MENU_HIGHLIGHT_COLOR;
-	inactive = MENU_TEXT_COLOR;
+	RECT hover_r;
+
+	default_color = WIDGET_INACTIVE_SELECTED_COLOR;
+	selected = WIDGET_ACTIVE_COLOR;
+	inactive = WIDGET_INACTIVE_COLOR;
+	editing = WIDGET_LABEL_COLOR;
 
 	BatchGraphics ();
 
-	t.baseline.x = x;
+	t.baseline.x = x - TEXT_STEP;
 	t.baseline.y = y;
-	t.align = ALIGN_LEFT;
+	t.align = ALIGN_RIGHT;
 	t.CharCount = ~0;
 	t.pStr = self->category;
 	if (widget_focus == _self)
@@ -204,18 +250,24 @@ MCD_DrawTextEntry (WIDGET *_self, int x, int y)
 	}
 	font_DrawText (&t);
 
+	self->hover_rect = font_GetTextRect (&t);
+
 	/* Force string termination */
-	self->value[WIDGET_TEXTENTRY_WIDTH-1] = 0;
+	self->value[WIDGET_TEXTENTRY_WIDTH - RES_SCALE (1)] = 0;
 
 	t.baseline.y = y;
 	t.CharCount = (COUNT)utf8StringCount (self->value);
 	t.pStr = self->value;
+	t.baseline.x = x + TEXT_STEP;
+	t.align = ALIGN_LEFT;
+
+	hover_r = font_GetTextRect (&t);
+
+	self->hover_rect.extent.width = hover_r.corner.x + hover_r.extent.width
+			- self->hover_rect.corner.x;
 
 	if (!(self->state & WTE_EDITING))
 	{	// normal or selected state
-		t.baseline.x = RES_SCALE (160); 
-		t.align = ALIGN_CENTER;
-
 		if (widget_focus == _self)
 		{
 			oldtext = SetContextForeGroundColor (selected);
@@ -234,9 +286,6 @@ MCD_DrawTextEntry (WIDGET *_self, int x, int y)
 		BYTE *pchar_deltas;
 		RECT r;
 		SIZE leading;
-
-		t.baseline.x = x + (RES_SCALE (90));
-		t.align = ALIGN_LEFT;
 
 		// calc background box dimensions
 		// XXX: this may need some tuning, especially if a
@@ -304,10 +353,10 @@ MCD_DrawTextEntry (WIDGET *_self, int x, int y)
 		}
 		// position cursor within input field rect
 		r.corner.x += RES_SCALE (1);
-		SetContextForeGroundColor (MENU_CURSOR_COLOR);
+		SetContextForeGroundColor (WIDGET_CURSOR_COLOR);
 		DrawFilledRectangle (&r);
 
-		SetContextForeGroundColor (inactive);
+		SetContextForeGroundColor (editing);
 		font_DrawText (&t);
 	}
 	
@@ -478,6 +527,7 @@ CreateWidgets (void)
 	menu.num_children = 6;
 	menu.child = menu_widgets;
 	menu.handleEvent = Widget_HandleEventMenuScreen;
+	menu.widget_rects = NULL;
 
 	slider.tag = WIDGET_TYPE_SLIDER;
 	slider.parent = NULL;
@@ -537,25 +587,51 @@ static void
 DrawConnectDialog (void)
 {
 	RECT r;
+	Color bg_color = WIDGET_NET_MELEE_BACKGROUND;
+
+	BatchGraphics ();
 	
 	r.extent.width = MCD_WIDTH;
 	r.extent.height = MCD_HEIGHT;
-	r.corner.x = (SCREEN_WIDTH - r.extent.width) >> 1;
-	r.corner.y = (SCREEN_HEIGHT - r.extent.height) >> 1;
+	r.corner.x = ((SCREEN_WIDTH - r.extent.width) >> 1) - SAFE_X;
+	r.corner.y = ((SCREEN_HEIGHT - r.extent.height) >> 1) - SAFE_Y;
 
+	if (!IS_HD)
+	{
+		DrawStarConBox (&r, RES_SCALE (1),
+			SIS_BOTTOM_RIGHT_BORDER_COLOR, SIS_LEFT_BORDER_COLOR,
+			TRUE, MENU_FOREGROUND_COLOR, FALSE, NULL_COLOR);
+	}
+	else
+	{
+		DrawRenderedBox (&r, TRUE, MENU_FOREGROUND_COLOR,
+			THIN_OUTER_BEVEL, FALSE);
+	}
 
-	DrawShadowedBox (&r, SHADOWBOX_BACKGROUND_COLOR,
-			SHADOWBOX_DARK_COLOR, SHADOWBOX_MEDIUM_COLOR);
+	r.extent.width -= RES_SCALE (10);
+	r.extent.height -= RES_SCALE (10);
+	r.corner.x += RES_SCALE (5);
+	r.corner.y += RES_SCALE (5);
 
-	menu.draw ((WIDGET *)&menu,
-			r.corner.x + RES_SCALE (10), r.corner.y + RES_SCALE (10));
+	if (!IS_HD)
+	{
+		DrawStarConBox (&r, RES_SCALE (1),
+				SIS_LEFT_BORDER_COLOR, SIS_BOTTOM_RIGHT_BORDER_COLOR,
+				TRUE, bg_color, FALSE, NULL_COLOR);
+	}
+	else
+		DrawRenderedBox (&r, TRUE, bg_color, THIN_INNER_BEVEL, FALSE);
 
+	menu.draw ((WIDGET *)&menu, SCREEN_CENTER - SAFE_X,
+			r.corner.y + RES_SCALE (10));
+
+	UnbatchGraphics ();
 }
 
 static BOOLEAN
 DoMeleeConnectDialog (CONNECT_DIALOG_STATE *state)
 {
-	BOOLEAN changed;
+	static BOOLEAN clicked_in = FALSE;
 
 	/* Cancel any presses of the Pause key. */
 	GamePaused = FALSE;
@@ -567,53 +643,138 @@ DoMeleeConnectDialog (CONNECT_DIALOG_STATE *state)
 		state->NextTime = GetTimeCounter ();
 		/* Prepare widgets, draw stuff, etc. */
 		CreateWidgets ();
-		DrawConnectDialog ();
 	}
 
-	changed = TRUE;
+	DrawConnectDialog ();
 
-	if (PulsedInputState.menu[KEY_MENU_UP])
+	if (optMouseInput)
+	{
+		if (clicked_in)
+		{
+			RECT r = menu.widget_rects[menu.highlighted];
+
+			r.corner.x -= RES_SCALE (2);
+			r.corner.y -= RES_SCALE (1);
+			r.extent.width += RES_SCALE (4);
+			r.extent.height += RES_SCALE (2);
+
+			SetContextForeGroundColor (BRIGHT_GREEN_COLOR);
+			DrawRectangle (&r, IS_HD);
+		}
+
+		if (SetMouseContext (ScreenContext))
+		{
+			int i;
+			int cursor = CURSOR_POINTER;
+			BYTE hovered_item = menu.highlighted;
+
+			if (!clicked_in)
+			{
+				for (i = 0; i < menu.num_children; i++)
+				{
+					WIDGET *child = menu.child[i];
+
+					if (child->tag == WIDGET_TYPE_LABEL)
+						continue;
+
+					if (MouseInRect (menu.widget_rects[i]))
+					{
+						hovered_item = i;
+						cursor = CURSOR_POINTER_HILITE;
+						break;
+					}
+				}
+
+				UQM_SetCursor (cursor);
+
+				if (MouseButton (MOUSE_RGT))
+					Widget_Event (WIDGET_EVENT_CANCEL);
+			}
+			else
+			{
+				WIDGET *child = menu.child[hovered_item];
+
+				if (MouseButton (MOUSE_LFT))
+				{
+					FlushInput ();
+					child->handleEvent (child, WIDGET_EVENT_SELECT);
+					clicked_in = 0;
+				}
+				if (MouseButton (MOUSE_RGT))
+					clicked_in = 0;
+			}
+
+			if (hovered_item != menu.highlighted)
+			{
+				WIDGET *child = menu.child[hovered_item];
+
+				if (child->tag != WIDGET_TYPE_LABEL)
+				{
+					child->receiveFocus (child, WIDGET_EVENT_DOWN);
+					menu.highlighted = hovered_item;
+
+					PlayMenuSound (MENU_SOUND_MOVE);
+				}
+			}
+
+			if (CtxMouseClicker (menu.widget_rects[hovered_item]))
+			{
+				WIDGET *child = menu.child[hovered_item];
+
+				switch (child->tag)
+				{
+				case WIDGET_TYPE_SLIDER:
+					clicked_in = 1;
+					break;
+				case WIDGET_TYPE_BUTTON:
+				case WIDGET_TYPE_TEXTENTRY:
+				default:
+					child->handleEvent (child, WIDGET_EVENT_SELECT);
+					break;
+				}
+			}
+		}
+	}
+
+	if (PulsedInputState.menu[KEY_MENU_UP]
+			|| (!clicked_in && PulsedInputState.menu[MOUSE_WHEEL_UP]))
 	{
 		Widget_Event (WIDGET_EVENT_UP);
 	}
-	else if (PulsedInputState.menu[KEY_MENU_DOWN])
+	else if (PulsedInputState.menu[KEY_MENU_DOWN]
+			|| (!clicked_in && PulsedInputState.menu[MOUSE_WHEEL_DOWN]))
 	{
 		Widget_Event (WIDGET_EVENT_DOWN);
 	}
-	else if (PulsedInputState.menu[KEY_MENU_LEFT])
+	else if (PulsedInputState.menu[KEY_MENU_LEFT]
+			|| (clicked_in && PulsedInputState.menu[MOUSE_WHEEL_DOWN]))
 	{
 		Widget_Event (WIDGET_EVENT_LEFT);
 	}
-	else if (PulsedInputState.menu[KEY_MENU_RIGHT])
+	else if (PulsedInputState.menu[KEY_MENU_RIGHT]
+			|| (clicked_in && PulsedInputState.menu[MOUSE_WHEEL_UP]))
 	{
 		Widget_Event (WIDGET_EVENT_RIGHT);
 	}
 	else if (PulsedInputState.menu[KEY_MENU_SELECT])
 	{
+		clicked_in = 0;
 		Widget_Event (WIDGET_EVENT_SELECT);
 	}
 	else if (PulsedInputState.menu[KEY_MENU_CANCEL])
 	{
+		clicked_in = 0;
 		Widget_Event (WIDGET_EVENT_CANCEL);
 	}
 	else if (PulsedInputState.menu[KEY_MENU_DELETE])
 	{
+		clicked_in = 0;
 		Widget_Event (WIDGET_EVENT_DELETE);
-	}
-	else
-	{
-		changed = FALSE;
-	}
-
-	if (changed)
-	{
-		DrawConnectDialog ();
 	}
 
 	SleepThreadUntil (state->NextTime + MENU_FRAME_RATE);
 	state->NextTime = GetTimeCounter ();
-	return !((GLOBAL (CurrentActivity) & CHECK_ABORT) || 
-		 done);
+	return !((GLOBAL (CurrentActivity) & CHECK_ABORT) || done);
 }
 
 BOOLEAN
