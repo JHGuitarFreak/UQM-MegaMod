@@ -1286,6 +1286,7 @@ editbin /REBASE:BASE=0x400000 /DYNAMICBASE:NO "$(LocalDebuggerWorkingDirectory)$
   <ItemGroup>
     <None Include="..\..\doc\devel\lua" />
     <None Include="..\..\doc\devel\luasyntax" />
+    <None Include="..\..\doc\devel\starseed" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

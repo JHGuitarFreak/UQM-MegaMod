@@ -3064,5 +3064,8 @@
     <None Include="..\..\doc\devel\lua">
       <Filter>Doc\Devel</Filter>
     </None>
+    <None Include="..\..\doc\devel\starseed">
+      <Filter>Doc\Devel</Filter>
+    </None>
   </ItemGroup>
 </Project>

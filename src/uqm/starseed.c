@@ -24,78 +24,9 @@
 #include <time.h>
 
 RandomContext *StarGenRNG;
-PORTAL_LOCATION portal_map[NUM_HYPER_VORTICES + 1] = { 0 };
-
-static BOOLEAN
-PointSet (POINT pt)
-{
-	return (pt.x != ~0 || pt.y != ~0);
-}
-
-static void
-UnSetPoint (POINT *pt)
-{
-	pt->x = pt->y = ~0;
-}
-
-static STAR_DESC *
-FindNearest (STAR_DESC *starmap, POINT pt, BOOLEAN constellation)
-{
-	COUNT index, star_id;
-	DWORD min_dist;
-
-	if (!starmap || !PointSet (pt))
-		return NULL;
-
-	star_id = 0;
-	min_dist = MAX_X_UNIVERSE * MAX_Y_UNIVERSE;
-
-	for (index = 0; index < NUM_SOLAR_SYSTEMS; index++)
-	{
-		COORD dx = starmap[index].star_pt.x - pt.x;
-		COORD dy = starmap[index].star_pt.y - pt.y;
-		DWORD sq_dist = (dx * dx) + (dy * dy);
-
-		if (sq_dist < min_dist && (starmap[index].Prefix > 0 || !constellation))
-		{
-			min_dist = sq_dist;
-			star_id = index;
-		}
-	}
-
-	return &(starmap[star_id]);
-}
-
-STAR_DESC *
-FindNearestStar (STAR_DESC *starmap, POINT pt)
-{
-	return (starmap ? FindNearest (starmap, pt, FALSE) : NULL);
-}
-
-STAR_DESC *
-FindNearestConstellation (STAR_DESC *starmap, POINT pt)
-{
-	return (starmap ? FindNearest (starmap, pt, TRUE) : NULL);
-}
-
-// plot_map is a global item (like star_map) that keeps track of the location
-// on the star map of each plot item's location, like SOL or the SAMATRA.
-// It is populated first (default plot lengths from InitPlot, or write your own)
-// and can be added to with further AddPlot calls.  Then it is used during
-// SeedPlot which sets the starmap locations.  After this point it is kept
-// globally to help with the creation/location fleets, dialog generation, and
-// any time the game needs to reference these "set" locations.
-//
-// Plot location is a structure that contains the coordinates assigned to each
-// plot (once chosen), as well as a pointer to the located star in the star map.
-// Uses dist_sq to store the min and max distance squared to other plots.
-// Keeps a running tally of the "plot weight" of each plot when the min/max
-// distances are set.
-// The COORDS are initialized with {~0, ~0}, the rest 0.
-// Plot ID 0 (ARILOU_DEFINED) is ARILOU_HYPERSPACE_PORTAL location.
 PLOT_LOCATION plot_map[NUM_PLOTS] = { 0 };
-//PLOT_LOCATION plot_map[NUM_PLOTS] = {[0 ... (NUM_PLOTS - 1)] =
-//		{{~0, ~0}, NULL, {[0 ... (NUM_PLOTS - 1)] = 0}}};
+
+static COUNT next_plot = ~0;
 
 #define VORTEX_SCALE 20     // From the starmap; scales vortex distances
 #define MIN_PORTAL 2000     // The min distance between portals (exits)
@@ -103,16 +34,23 @@ PLOT_LOCATION plot_map[NUM_PLOTS] = { 0 };
 #define MIN_PORTAL_SOL 500  // The min distance between SOL and portal 0
 #define MAX_PORTAL_SOL 1000 // The max distance between SOL and portal 0
 
-// portal_map and portalmap_array work exactly like star_map and starmap_array
-// but for Quasispace.  We use this static one here for reference to initialize
-// the global portal_map to the default Prime Seed values.
-// These are called Hyperspace Vortices (Vortex) when in Quasispace,
-// and Quasispace Portals when in Hyperspace (all of these are exit only)
-// The recurring 2-way Portal/Vortex is ARILOU_DEFINED plot loc and 5000x5000
+#define NUM_DWARF 469 // Default number of dwarf stars
+#define NUM_GIANT  24 // Default number of giant stars
+#define NUM_SUPER   9 // Default number of super giant stars
+
+#define MIN_PLOT 100
+#define MAX_PLOT 10000
+#define MAX_PWEIGHT (MAX_PLOT * MAX_PLOT)
+
+#define ARILOU_SPACE_X  438 // We don't seed arilou from the map, they
+#define ARILOU_SPACE_Y 6372 // are hard code all the way.
+
+#define STAR_FACTOR 89
 
 #define QUASI_CENTER 5000
 #define CALC_VORTEX(a) ((a * VORTEX_SCALE) + QUASI_CENTER)
 
+PORTAL_LOCATION portal_map[NUM_HYPER_VORTICES + 1] = { 0 };
 static PORTAL_LOCATION portalmap_array[NUM_HYPER_VORTICES + 1] =
 	{
 			{ { 4091, 7748 }, { CALC_VORTEX (-12), CALC_VORTEX (-21) }, NULL },
@@ -133,60 +71,60 @@ static PORTAL_LOCATION portalmap_array[NUM_HYPER_VORTICES + 1] =
 			{ {    0,    0 }, { ARILOU_HOME_X,     ARILOU_HOME_Y     }, NULL }
 	};
 
-// Reset the given starmap to the default static starmap array
-void
-DefaultStarmap (STAR_DESC *starmap)
-{
-	COUNT i;
+#define WARPATH_X(a, d) \
+	(warpoint.x + (d) * (plotmap[home].star_pt.x - (a).x) / sqrt \
+	((plotmap[home].star_pt.x - (a).x) * (plotmap[home].star_pt.x - (a).x) + \
+	(plotmap[home].star_pt.y - (a).y) * (plotmap[home].star_pt.y - (a).y)))
+#define WARPATH_Y(a, d) \
+	(warpoint.y + (d) * (plotmap[home].star_pt.y - (a).y) / sqrt \
+	((plotmap[home].star_pt.x - (a).x) * (plotmap[home].star_pt.x - (a).x) + \
+	(plotmap[home].star_pt.y - (a).y) * (plotmap[home].star_pt.y - (a).y)))
 
-	if (!starmap)
-		return;
+#define TOWARD_X(a) \
+	((plotmap[home].star_pt.x < plotmap[(a)].star_pt.x) ? 1 : -1)
+#define TOWARD_Y(a) \
+	((plotmap[home].star_pt.y < plotmap[(a)].star_pt.y) ? 1 : -1)
+#define AWAY_X(a) \
+	((plotmap[home].star_pt.x > plotmap[(a)].star_pt.x) ? 1 : -1)
+#define AWAY_Y(a) \
+	((plotmap[home].star_pt.y > plotmap[(a)].star_pt.y) ? 1 : -1)
 
-	for (i = 0; i < NUM_SOLAR_SYSTEMS + 1 + NUM_HYPER_VORTICES + 1 + 1; i++)
-		starmap[i] = starmap_array[i];
-}
+#define HALF_X (rand_val_x % 2 ? 1 : -1)
+#define HALF_Y (rand_val_y % 2 ? 1 : -1)
 
-// Seed the type of each star, randomly selecting a color and
-// either dwarf or giant star (super giant is handled by plot).
-// Default: 9 Super-giant, 24 giant, 469 dwarf 
-// 53 white   85 blue   102 green   55 yellow 102 orange 105 red
-// 47 w dwarf 80 b dwarf 96 g dwarf 50 y dwarf 97 o dwarf 99 r dwarf
-//  5 w giant  4 b giant  4 g giant  2 y giant  5 o giant  4 r giant
-//  1 w super  1 b super  2 g super  3 y super  0 o super  2 r super
+#define FIFTH_X ((rand_val_x * rand_val_y) % 10 ? 1 : -1)
+#define FIFTH_Y ((rand_val_x + rand_val_y) % 5 ? 1 : -1)
 
-#define NUM_DWARF 469 // Default number of dwarf stars
-#define NUM_GIANT  24 // Default number of giant stars
-#define NUM_SUPER   9 // Default number of super giant stars
-
-void
-SeedStarmap (STAR_DESC *starmap)
-{
-	COUNT i;
-
-	if (!starmap)
-		return;
-
-	if (!StarGenRNG)
-		StarGenRNG = RandomContext_New ();
-
-	RandomContext_SeedRandom (StarGenRNG, optCustomSeed);
-
-	for (i = 0; i < NUM_SOLAR_SYSTEMS; i++)
+static SPECIES_ID ship[] =
 	{
-		BYTE lo, hi;
-		UWORD rand_val = RandomContext_Random (StarGenRNG);
+			CHMMR_ID, ORZ_ID, UTWIG_ID, YEHAT_ID,                  // Capital
+			MYCON_ID, UR_QUAN_ID, KOHR_AH_ID, CHENJESU_ID,         // Capital
+			ARILOU_ID, PKUNK_ID, SPATHI_ID, SUPOX_ID, MELNORME_ID, // Escort
+			DRUUGE_ID, SLYLANDRO_ID, ANDROSYNTH_ID, MMRNMHRM_ID,   // Escort
+			EARTHLING_ID, SHOFIXTI_ID, THRADDASH_ID, VUX_ID,       // Scout
+			ILWRATH_ID, UMGAH_ID, ZOQFOTPIK_ID, SYREEN_ID          // Scout
+	};
 
-		lo = LOBYTE (rand_val) % (NUM_DWARF + NUM_GIANT);
-		lo = lo >= NUM_GIANT ? DWARF_STAR : GIANT_STAR;
-		hi = HIBYTE (rand_val) % NUM_STAR_COLORS;
+static SPECIES_ID *capital = ship;
+#define NUM_CAPITALS 8
+static SPECIES_ID *escort = &(ship[NUM_CAPITALS]);
+#define NUM_ESCORTS 9
+static SPECIES_ID *scout = &(ship[NUM_CAPITALS + NUM_ESCORTS]);
+#define NUM_SCOUTS 8
+#define NUM_SHIPS (NUM_CAPITALS + NUM_ESCORTS + NUM_SCOUTS)
 
-		starmap[i].Type = MAKE_STAR (lo, hi, -1);
-		starmap[i].Index = 0;
-	}
+static BOOLEAN
+PointSet (POINT pt)
+{
+	return (pt.x != ~0 || pt.y != ~0);
 }
 
-// Functions which know how a plotmap works call it "plot" so they can access
-// these internal define functions.
+static void
+UnSetPoint (POINT *pt)
+{
+	pt->x = pt->y = ~0;
+}
+
 #define PLOT_WEIGHT(plot, id) ((plot)[(id)].dist_sq[(id)])
 
 static BOOLEAN
@@ -257,7 +195,85 @@ PlotMinSet (PLOT_LOCATION *plot, COUNT pi, COUNT pj, DWORD v)
 		plot[pj].dist_sq[pi] = v;
 }
 
-// This is purely for debugging purposes - print out the plot name by ID
+static STAR_DESC *
+FindNearest (STAR_DESC *starmap, POINT pt, BOOLEAN constellation)
+{
+	COUNT index, star_id;
+	DWORD min_dist;
+
+	if (!starmap || !PointSet (pt))
+		return NULL;
+
+	star_id = 0;
+	min_dist = MAX_X_UNIVERSE * MAX_Y_UNIVERSE;
+
+	for (index = 0; index < NUM_SOLAR_SYSTEMS; index++)
+	{
+		COORD dx = starmap[index].star_pt.x - pt.x;
+		COORD dy = starmap[index].star_pt.y - pt.y;
+		DWORD sq_dist = (dx * dx) + (dy * dy);
+
+		if (sq_dist < min_dist && (starmap[index].Prefix > 0 || !constellation))
+		{
+			min_dist = sq_dist;
+			star_id = index;
+		}
+	}
+
+	return &(starmap[star_id]);
+}
+
+STAR_DESC *
+FindNearestStar (STAR_DESC *starmap, POINT pt)
+{
+	return (starmap ? FindNearest (starmap, pt, FALSE) : NULL);
+}
+
+STAR_DESC *
+FindNearestConstellation (STAR_DESC *starmap, POINT pt)
+{
+	return (starmap ? FindNearest (starmap, pt, TRUE) : NULL);
+}
+
+void
+DefaultStarmap (STAR_DESC *starmap)
+{
+	COUNT i;
+
+	if (!starmap)
+		return;
+
+	for (i = 0; i < NUM_SOLAR_SYSTEMS + 1 + NUM_HYPER_VORTICES + 1 + 1; i++)
+		starmap[i] = starmap_array[i];
+}
+
+void
+SeedStarmap (STAR_DESC *starmap)
+{
+	COUNT i;
+
+	if (!starmap)
+		return;
+
+	if (!StarGenRNG)
+		StarGenRNG = RandomContext_New ();
+
+	RandomContext_SeedRandom (StarGenRNG, optCustomSeed);
+
+	for (i = 0; i < NUM_SOLAR_SYSTEMS; i++)
+	{
+		BYTE lo, hi;
+		UWORD rand_val = RandomContext_Random (StarGenRNG);
+
+		lo = LOBYTE (rand_val) % (NUM_DWARF + NUM_GIANT);
+		lo = lo >= NUM_GIANT ? DWARF_STAR : GIANT_STAR;
+		hi = HIBYTE (rand_val) % NUM_STAR_COLORS;
+
+		starmap[i].Type = MAKE_STAR (lo, hi, -1);
+		starmap[i].Index = 0;
+	}
+}
+
 static void
 print_plot_id (COUNT plot_id)
 {
@@ -289,21 +305,6 @@ print_plot_id (COUNT plot_id)
 	log_add (log_Debug, "%s (%d)", plot_name[plot_id], plot_id);
 }
 
-// The minimum distance you can set a max plot length to; needs to be
-// non-zero, LARGER values have more weight.  The maximum distance you
-// can set a min plot length to; too large and it will push off the map.
-#define MIN_PLOT 100
-#define MAX_PLOT 10000
-
-// We effectively won't care about the weight of a max plot length above this
-// value either, it caps
-#define MAX_PWEIGHT 100000000 // (10000 * 10000) or MAX_PLOT * MAX_PLOT
-
-// Sets the min and max distances (squared internally)
-// of two plot IDs on given plotmap.  Also checks to see if already set,
-// and remove the plot lengths from existing plotweights before changing.
-// Also increments the plot weight totals of the plots.
-// Min and max can't be the same value, must be at least 100 apart.
 static void
 SetPlotLength (PLOT_LOCATION *plot, COUNT plotA, COUNT plotB,
 		COUNT p_min, COUNT p_max)
@@ -373,9 +374,6 @@ SetPlotLength (PLOT_LOCATION *plot, COUNT plotA, COUNT plotB,
 	PLOT_WEIGHT (plot, plotB) += min + MAX_PLOT - max;
 }
 
-// If the min/max plot lengths are set and valid, gives relative weight of
-// this plot pair, otherwise 0.  The relative weight is the min distance
-// plus the (MAX_PLOT - the max distance) of each plot thread connected.
 static DWORD
 ConnectedPlot (PLOT_LOCATION *plot, COUNT plotA, COUNT plotB)
 {
@@ -398,15 +396,6 @@ ConnectedPlot (PLOT_LOCATION *plot, COUNT plotA, COUNT plotB)
 	return wmin + wmax;
 }
 
-// Used by GetNextPlot to re-iterate on a failed plot after pop-back.
-// Needs SeedPlot to reset it as well (when it starts the clock).
-static COUNT next_plot = ~0;
-
-// Internal.
-// This returns the plot_id (number) with the highest weight on the
-// plot map which has yet to be assigned a home, or NUM_PLOTS if all
-// plots are allocated For a plot to be set, both COORD and STAR_DESC
-// ptr need data.  If both are set, we'll just stamp the starmap.
 static COUNT
 GetNextPlot (PLOT_LOCATION *plot)
 {
@@ -457,8 +446,6 @@ GetNextPlot (PLOT_LOCATION *plot)
 	return next_plot = plot_id;
 }
 
-// Internal but could be shared
-// Sets all plot lengths and weights, locations and pointers to zero.
 void
 ResetPlot (PLOT_LOCATION *plot)
 {
@@ -480,12 +467,9 @@ ResetPlot (PLOT_LOCATION *plot)
 	}
 }
 
-// Sets all plot locations to their position on the provided starmap.
 void
 DefaultPlot (PLOT_LOCATION *plot, STAR_DESC *starmap)
 {
-#define ARILOU_SPACE_X  438 // We don't seed arilou from the map, they
-#define ARILOU_SPACE_Y 6372 // are hard code all the way.
 	COUNT i;
 
 	if (!plot || !starmap)
@@ -513,10 +497,6 @@ DefaultPlot (PLOT_LOCATION *plot, STAR_DESC *starmap)
 	}
 }
 
-// InitPlot will set the plotmap up with weighted connections to help
-// the seeding engine determine correctness.
-// Extended lore is taken into account regardless so that changing modes
-// doesn't alter the seed.
 void
 InitPlot (PLOT_LOCATION *plotmap)
 {
@@ -530,9 +510,6 @@ InitPlot (PLOT_LOCATION *plotmap)
 
 	ResetPlot (plotmap);
 
-	// Set up buffers around anyone with a zone of influence during the war
-	// or after the war where homeworlds inside the zone wouldn't make sense
-	// Orz are skipped, Androsynth takes care of them.
 	COUNT home_map[23][2] =
 	{
 		{ ARILOU_DEFINED,       300 },
@@ -574,58 +551,28 @@ InitPlot (PLOT_LOCATION *plotmap)
 		}
 	}
 
-	// Sets up Melnormes and Rainbow Worlds with minimal plot weight
-	// also their connections to other races.
 	InitMelnormeRainbow (plotmap);
 
-	// The numbers next to a race are their strength.  The numbers at the start
-	// of a comment are the standard distance in Prime seed between the plots.
-
-	// Arilou 250 and Earthling, Slylandro
-	// 6240 Keep humans far from the conflict at start
-	// 1660 Vela is not too close to Sol, but limited by fuel
-	// 5030 Arilou are not too close or far, so they can "hide" the humans
-	// 5090 Arilou and Orz are not in the same *space*
-	// 8480 The Slylandro are far away and annoying to find
 	SetPlotLength (plotmap, SOL_DEFINED, SAMATRA_DEFINED, 5000, MAX_PLOT);
 	SetPlotLength (plotmap, SOL_DEFINED, START_COLONY_DEFINED, 1500, 5000);
 	SetPlotLength (plotmap, ARILOU_DEFINED, ORZ_DEFINED, 4000, MAX_PLOT);
 	SetPlotLength (plotmap, ARILOU_DEFINED, SOL_DEFINED, 3000, 7000);
 	SetPlotLength (plotmap, SLYLANDRO_DEFINED, SOL_DEFINED, 6000, MAX_PLOT);
 
-	// Druuge 1400 and Melnorme
-	// 2990 Burvix are outside Druuge space but close enough to lure
-	// 650 Alas, the poor algolites.  Keep them in Druuge space for _reasons_
-	// 6600 They're not very close to Spathi at all for some reason.
 	SetPlotLength (plotmap, DRUUGE_DEFINED, BURVIXESE_DEFINED, 2000, 4000);
 	SetPlotLength (plotmap, DRUUGE_DEFINED, ALGOLITES_DEFINED, 0, 1250);
 	SetPlotLength (plotmap, SPATHI_DEFINED, ALGOLITES_DEFINED, 5000, MAX_PLOT);
 
-	// Ilwrath 1410 and Chmrr, Chenjesu
-	// 1490 The Chenjesu homeworld is between Ilwrath homeworld (guarding)
-	// 1760 [Chenjesu] and the Pkunk howeworld
-	// 3150 [Pkunk] Which the Ilwrath are attacking
 	SetPlotLength (plotmap, CHMMR_DEFINED, ILWRATH_DEFINED, 1000, 3000);
 	SetPlotLength (plotmap, CHMMR_DEFINED, PKUNK_DEFINED, 700, 3500);
 	SetPlotLength (plotmap, ILWRATH_DEFINED, PKUNK_DEFINED, 3000, 6000);
 
-	// Mycon 1070
-	// 150 The Mycon start with the Sun Device very close
-	// 510, 240, 520 The Egg Cases (Syra is Egg #0) are all very close as well
-	// 1739 The trap should be outside Mycon SoI but not far
 	SetPlotLength (plotmap, MYCON_DEFINED, SUN_DEVICE_DEFINED, 0, 500);
 	SetPlotLength (plotmap, MYCON_DEFINED, EGG_CASE0_DEFINED, 300, 1250);
 	SetPlotLength (plotmap, MYCON_DEFINED, EGG_CASE1_DEFINED, 0, 500);
 	SetPlotLength (plotmap, MYCON_DEFINED, EGG_CASE2_DEFINED, 0, 800);
 	SetPlotLength (plotmap, MYCON_DEFINED, MYCON_TRAP_DEFINED, 1200, 3500);
 
-	// Orz 333 and Androsynth
-	// Give Orz the standard UQ/KA push (they don't have other HW pushes)
-	// 130 The Orz are very close / around to the Androsynth home
-	// 80 The Orz are also around the Playground
-	// 120 The Androsynth were near the Dig Site
-	// 2150 The Androysnth fled Sol (but not too far because of colony)
-	// 680 The Start Colony is near Androsynth space
 	SetPlotLength (plotmap, ORZ_DEFINED, SAMATRA_DEFINED, 3000, MAX_PLOT);
 	SetPlotLength (plotmap, ANDROSYNTH_DEFINED, ORZ_DEFINED, 0, 350);
 	SetPlotLength (plotmap, ORZ_DEFINED, TAALO_PROTECTOR_DEFINED, 0, 350);
@@ -635,81 +582,45 @@ InitPlot (PLOT_LOCATION *plotmap)
 	SetPlotLength (plotmap,
 			ANDROSYNTH_DEFINED, START_COLONY_DEFINED, 350, 1000);
 
-	// Pkunk 666
-	// 4410 The Pkunk went a pretty good distance from home
 	SetPlotLength (plotmap, PKUNK_DEFINED, YEHAT_DEFINED, 3000, 6000);
 
-	// Spathi 1000 and Mmrnmhrm (eventually)
-	// 710 The Spathi were close to the contested world
-	// 660 The Mmrnmhrm were close to the contested world
-	// 1360 The Spathi and Mmrnmhrm were this far apart
 	SetPlotLength (plotmap,
 			SPATHI_DEFINED, SPATHI_MONUMENT_DEFINED, 300, 1000);
 	SetPlotLength (plotmap,
 			MOTHER_ARK_DEFINED, SPATHI_MONUMENT_DEFINED, 300, 1000);
 	SetPlotLength (plotmap, MOTHER_ARK_DEFINED, SPATHI_DEFINED, 1000, 2000);
 
-	// Supox 333
-	// 1290 This is the Supox Utwig Super Friends Zone
 	SetPlotLength (plotmap, SUPOX_DEFINED, UTWIG_DEFINED, 300, 3000);
 
-	// Thraddash 833
-	// 400 The Thraddash keep the Aqua Helix sacred
-	// 6350 Thraddash are far from Chmmr for Ilwrath distraction
-	// 5230 Have them start pretty far from Ilwrath space
-	// 8090 And also have them start far from the Pkunk space 
 	SetPlotLength (plotmap, THRADD_DEFINED,  AQUA_HELIX_DEFINED, 0, 700);
 	SetPlotLength (plotmap, CHMMR_DEFINED,   THRADD_DEFINED,  3000, MAX_PLOT);
 	SetPlotLength (plotmap, ILWRATH_DEFINED, THRADD_DEFINED,  3000, MAX_PLOT);
 	SetPlotLength (plotmap, PKUNK_DEFINED,   THRADD_DEFINED,  3000, MAX_PLOT);
 
-	// Umgah 833 (defined by their suffering: TALKING_PET_DEFINED)
-	// Alas, no plot threads for them, just standard homeworld stuff
-
-	// Ur Quan and Kohr Ah both 2666, and Syreen,
-	// KA/UQ and use the SAMATRA_DEFINED as homeworld
-	// The Ship Vault is in the battle zone
-	// The UQ Wreck is outside the battle zone
-	// 1820 The Ship Vault is specifically close to the Syreen
 	SetPlotLength (plotmap, SAMATRA_DEFINED, SHIP_VAULT_DEFINED, 0, 3000);
 	SetPlotLength (plotmap,
 			SAMATRA_DEFINED, URQUAN_WRECK_DEFINED, 4000, MAX_PLOT);
 	SetPlotLength (plotmap, SYREEN_DEFINED, SHIP_VAULT_DEFINED, 1700, 2100);
-	// The UQ/KA bases are all in or near the battle zone
+
 	SetPlotLength (plotmap, SAMATRA_DEFINED, URQUAN0_DEFINED, 0, 2500);
 	SetPlotLength (plotmap, SAMATRA_DEFINED, URQUAN1_DEFINED, 0, 2500);
 	SetPlotLength (plotmap, SAMATRA_DEFINED, URQUAN2_DEFINED, 0, 3000);
 	SetPlotLength (plotmap, SAMATRA_DEFINED, KOHRAH0_DEFINED, 0, 2500);
 	SetPlotLength (plotmap, SAMATRA_DEFINED, KOHRAH1_DEFINED, 0, 2500);
 	SetPlotLength (plotmap, SAMATRA_DEFINED, KOHRAH2_DEFINED, 0, 3000);
-	// This is an abandoned slave-shielded planet
-	// (also used as random planet name by ZEX)
+
 	SetPlotLength (plotmap,
 			SAMATRA_DEFINED, DESTROYED_STARBASE_DEFINED, 3000, MAX_PLOT);
 
-	// Utwig 666
-	// 690 The Utwig keep their Bomb handy
-	// 3070 The Burvixese were close enough to the Utwig to be targeted
 	SetPlotLength (plotmap, UTWIG_DEFINED, BOMB_DEFINED,         0,  750);
 	SetPlotLength (plotmap, UTWIG_DEFINED, BURVIXESE_DEFINED, 1000, 4000);
 
-	// VUX 900
-	// 320 Admiral ZEX (the maidens) is within VUX territory
-	// 7950 the VUX beast is far away from ZEX
 	SetPlotLength (plotmap, VUX_DEFINED, MAIDENS_DEFINED, 0, 1000);
 	SetPlotLength
 	(plotmap, VUX_BEAST_DEFINED, MAIDENS_DEFINED, 5000, MAX_PLOT);
 
-	// Yehat 750 and Shofixti
-	// 2020 The Shofixti and Yehat - brothers for life
 	SetPlotLength (plotmap, SHOFIXTI_DEFINED, YEHAT_DEFINED, 700, 3000);
 
-	// Zoq Fot 320
-	// The ZFP start inside the conflict zone
-	// 3850 Loosely bind the ZFP scout - ZFP homeworld
-	// 720 and ZFP scout - SOL ; keep in mind Sol - Samatra > 5000
-	// 200, 490, 580, 300 ZFP colonies are inside the war zone and
-	// relatively near ZFP but not necessarily inside their zone
 	SetPlotLength (plotmap, ZOQFOT_DEFINED,    SAMATRA_DEFINED,   1500, 2500);
 	SetPlotLength (plotmap, ZOQFOT_DEFINED,    ZOQ_SCOUT_DEFINED, 2000, 5000);
 	SetPlotLength (plotmap, ZOQ_SCOUT_DEFINED, SOL_DEFINED,          0, 1500);
@@ -723,18 +634,11 @@ InitPlot (PLOT_LOCATION *plotmap)
 	SetPlotLength (plotmap, SAMATRA_DEFINED,   ZOQ_COLONY3_DEFINED,  0, 3000);
 }
 
-// Sets up the plot threads for rainbow worlds and Melnormes, including
-// the Melnorme 1 near Sol, and Melnorme 7 near Thraddash
 void
 InitMelnormeRainbow (PLOT_LOCATION *plotmap)
 {
 	COUNT i, j;
 
-	// Melnormes and Rainbow worlds all push each other pretty far away
-	// to keep them scattered nicely. We then zero out their weights so
-	// that they are picked last.  In practice 2500 (rainbow) and
-	// 2800 (melnorme) are about as high as you can go before the
-	// seeding algorithm slows way down.
 	for (i = RAINBOW0_DEFINED; i <= RAINBOW9_DEFINED; i++)
 	{
 		plotmap[i].star = NULL;
@@ -766,12 +670,6 @@ InitMelnormeRainbow (PLOT_LOCATION *plotmap)
 	for (i = MELNORME0_DEFINED; i <= MELNORME8_DEFINED; i++)
 		plotmap[i].dist_sq[i] *= 0;
 
-	// 670 Tanaka mentions a rainbow world, in Yehat space
-	// 580 Thraddash mention a rainbow world,
-	// 2350 Slylandro mention a rainbow world "not far"
-	// 520 Supox mention a rainbow world "gross star color"
-	// 500 By some strange coincidence, Melnormes have outpost #1 near SOL.
-	// 160 Thraddash also have the stele on Melnorme #7
 	SetPlotLength (plotmap, YEHAT_DEFINED,     RAINBOW0_DEFINED,    0, 1000);
 	SetPlotLength (plotmap, THRADD_DEFINED,    RAINBOW5_DEFINED,    0, 1000);
 	SetPlotLength (plotmap, SLYLANDRO_DEFINED, RAINBOW4_DEFINED, 1500, 3500);
@@ -780,12 +678,6 @@ InitMelnormeRainbow (PLOT_LOCATION *plotmap)
 	SetPlotLength (plotmap, THRADD_DEFINED,    MELNORME7_DEFINED,   0, 1000);
 }
 
-// Internal
-// Returns TRUE if all placed plots from plot_id's perspective ONLY are valid
-// Don't need to worry about if stars are correct, as they may temporarily
-// go past validation check but eventually if the star is in a bad spot,
-// it will be replaced.  Although it may also impose irrelevant restrictions
-// in the interim.  Do need to worry about undefined plot {~0,~0}.
 static BOOLEAN
 CheckValid (PLOT_LOCATION *plot, COUNT plot_id)
 {
@@ -874,13 +766,6 @@ NeedsHabitable (BYTE sIndex)
 	}
 }
 
-// Plotify (internal) takes
-// starmap - map you are plotting
-// star - star you are adjusting to the plot
-// Using the provided starmap, set the passed star to proper plot
-// specifications, using other plots on the starmap, and/or using
-// the global starmap_array constants.
-// We let the colors mostly stay random but this is easily changed.
 void
 Plotify (STAR_DESC *starmap, STAR_DESC *star)
 {
@@ -1145,16 +1030,6 @@ DebugPlotTicker (COUNT plot_id)
 }
 #endif
 
-// The amount we skip around in the starmap, must be coprime with
-// NUM_SOLAR_SYSTEMS (502)
-#define STAR_FACTOR 89
-
-// SeedPlot will create a seeded location for each remaining item on the
-// plotmap which does not have an assigned location, within the bounds
-// provided by the min/max range variables.  If a valid location can be found,
-// recurse further until complete, otherwise return failed plot ID which is
-// used by previous iteration to retry with differnt locations.
-// NUM_PLOTS = success; NUM_PLOTS + 1 = timed out
 COUNT
 SeedPlot (PLOT_LOCATION *plotmap, STAR_DESC *starmap)
 {
@@ -1504,7 +1379,6 @@ SeedPlot (PLOT_LOCATION *plotmap, STAR_DESC *starmap)
 	return (plot_id);
 }
 
-// Reset the quasispace portal map to the static default portalmap_array
 void
 DefaultQuasispace (PORTAL_LOCATION *portalmap)
 {
@@ -1531,15 +1405,9 @@ DefaultQuasispace (PORTAL_LOCATION *portalmap)
 	}
 }
 
-// Seeds the quasispace to hyperspace portals in hyperspace, ensuring a minimum
-// distance between each.  Then randomizes the quasispace vortices using a
-// random 0..25 * VORTEX_SCALE (similar to how they appear to be created),
-// and keep them a minimum distance apart as well.
-// Then sort the quasi side based on Y value ascending (starmap requirement)
-// Then shove the coords into the star_map (QUASI side) in the same order
 BOOLEAN
 SeedQuasispace (PORTAL_LOCATION *portalmap, PLOT_LOCATION *plotmap,
-	STAR_DESC *starmap)
+		STAR_DESC *starmap)
 {
 	PORTAL_LOCATION swap;
 	UWORD rand_val;
@@ -1864,13 +1732,6 @@ PlotIdStrToIndex (const char *plotIdStr)
 	return found->id;
 }
 
-
-
-// Jitter returns a distance between 0..66.6% of the fleet's actual strength,
-// weighted towards 20% median value.  We can adjust the jitter by changing
-// the fraction at the end.
-// (COUNT) sqrt (rand_val) gives a value 0..255 which leans heavy towards 255
-// so subtract from 255 to receive a weighted towards zero jitter.
 static COUNT
 Jitter (COUNT str, UWORD rand_val)
 {
@@ -1908,8 +1769,6 @@ JitDebug (FLEET_INFO *FleetPtr, UWORD rand_val_x, UWORD rand_val_y)
 			(float) Jitter (str, rand_val_y) / 10);
 }
 
-// Provide the default fleet movement or war era position for the
-// given fleet and plot ID being visited
 static POINT
 DefaultFleetLocation (SPECIES_ID SpeciesID, COUNT visit)
 {
@@ -1984,7 +1843,6 @@ DefaultFleetLocation (SPECIES_ID SpeciesID, COUNT visit)
 	}
 }
 
-// Provide the war era strength for the given species ID (from fleet).
 COUNT
 WarEraStrength (SPECIES_ID SpeciesID)
 {
@@ -1993,7 +1851,6 @@ WarEraStrength (SPECIES_ID SpeciesID)
 	return strengths[SpeciesID - 1] / SPHERE_RADIUS_INCREMENT * 2;
 }
 
-// Provide the homeworld plot ID for the given species ID (from fleet).
 static COUNT
 Homeworld (SPECIES_ID SpeciesID)
 {
@@ -2056,10 +1913,8 @@ Homeworld (SPECIES_ID SpeciesID)
 	}
 }
 
-// For debugging purposes, generate a bunch of seeds and then
-// calculate how many fall into each time category.
 static void
-SeedDEBUG ()
+SeedDEBUG (void)
 {
 #define SAMPLE_SIZE 1000
 #define START 123000
@@ -2114,14 +1969,6 @@ SeedDEBUG ()
 	}
 }
 
-// Initialize the plot map, star array, and quasi portal map.
-// This is called during either new or load, whether or not the new game is
-// a seeded game as we will need to reset global variables regardless.
-//
-// Assumes the space for global arrays already allocated for:
-// star_array - a copy of the starmap (starmap_array)
-// plot_map - a plot array
-// portal_map - a quasispace portal array
 BOOLEAN
 InitStarseed (BOOLEAN newgame)
 {
@@ -2255,10 +2102,6 @@ InitStarseed (BOOLEAN newgame)
 	return (TRUE);
 }
 
-// SeedFleet is called during initial setup of a map.  Sets the fleet
-// referenced in the FLEET_INFO pointer passed to the coordinates of that
-// fleet's plot on the PLOT_LOCATION array passed.
-// For Prime seed games this just returns, as the fleet does not relocate.
 void
 SeedFleet (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap)
 {
@@ -2274,46 +2117,6 @@ SeedFleet (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap)
 	return;
 }
 
-// Helper define functions for SeedFleetLocation
-//
-// WARPATH gives an offset to the "warpoint" destination, to be multiplied
-// by dist, in the direction of the warpather's home star.  This will scale
-// the arguments based on total distance to provide a new center.
-// {WARPATH_X (visit, dist) + jitter, WARPATH_Y (visit, dist) + jitter}
-#define WARPATH_X(a, d) \
-	(warpoint.x + (d) * (plotmap[home].star_pt.x - (a).x) / sqrt \
-	((plotmap[home].star_pt.x - (a).x) * (plotmap[home].star_pt.x - (a).x) + \
-	(plotmap[home].star_pt.y - (a).y) * (plotmap[home].star_pt.y - (a).y)))
-#define WARPATH_Y(a, d) \
-	(warpoint.y + (d) * (plotmap[home].star_pt.y - (a).y) / sqrt \
-	((plotmap[home].star_pt.x - (a).x) * (plotmap[home].star_pt.x - (a).x) + \
-	(plotmap[home].star_pt.y - (a).y) * (plotmap[home].star_pt.y - (a).y)))
-
-// This points your jitter towards or away from "a" in X, Y directions
-#define TOWARD_X(a) \
-	((plotmap[home].star_pt.x < plotmap[(a)].star_pt.x) ? 1 : -1)
-#define TOWARD_Y(a) \
-	((plotmap[home].star_pt.y < plotmap[(a)].star_pt.y) ? 1 : -1)
-#define AWAY_X(a) \
-	((plotmap[home].star_pt.x > plotmap[(a)].star_pt.x) ? 1 : -1)
-#define AWAY_Y(a) \
-	((plotmap[home].star_pt.y > plotmap[(a)].star_pt.y) ? 1 : -1)
-
-// For those with no toward/away you can randomly jitter +/-
-#define HALF_X (rand_val_x % 2 ? 1 : -1)
-#define HALF_Y (rand_val_y % 2 ? 1 : -1)
-
-// 1/5 of the time we flip X, or Y, or both for some races.  Why?  Why not!
-#define FIFTH_X ((rand_val_x * rand_val_y) % 10 ? 1 : -1)
-#define FIFTH_Y ((rand_val_x + rand_val_y) % 5 ? 1 : -1)
-
-// SeedFleetLocation is called when a fleet needs to be located or relocated.
-// It will return the center for the SOI of the race listed, or if visit
-// plot ID != HOME, another value as dictated by the interaction of the two.
-// Then the location is "jittered".  Essentially this function maps between a
-// fleet/race ID and the plot IDs.
-// For PrimeSeed games this will need to look up the hard coded fleet movements
-// or resets which were part of gameev.c, or the war era map.
 POINT
 SeedFleetLocation (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap, COUNT visit)
 {
@@ -2734,26 +2537,8 @@ SeedFleetLocation (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap, COUNT visit)
 	return (location);
 }
 
-static SPECIES_ID ship[] =
-	{
-			CHMMR_ID, ORZ_ID, UTWIG_ID, YEHAT_ID,                  // Capital
-			MYCON_ID, UR_QUAN_ID, KOHR_AH_ID, CHENJESU_ID,         // Capital
-			ARILOU_ID, PKUNK_ID, SPATHI_ID, SUPOX_ID, MELNORME_ID, // Escort
-			DRUUGE_ID, SLYLANDRO_ID, ANDROSYNTH_ID, MMRNMHRM_ID,   // Escort
-			EARTHLING_ID, SHOFIXTI_ID, THRADDASH_ID, VUX_ID,       // Scout
-			ILWRATH_ID, UMGAH_ID, ZOQFOTPIK_ID, SYREEN_ID          // Scout
-	};
-
-static SPECIES_ID *capital = ship;
-#define NUM_CAPITALS 8
-static SPECIES_ID *escort = &(ship[NUM_CAPITALS]);
-#define NUM_ESCORTS 9
-static SPECIES_ID *scout = &(ship[NUM_CAPITALS + NUM_ESCORTS]);
-#define NUM_SCOUTS 8
-#define NUM_SHIPS (NUM_CAPITALS + NUM_ESCORTS + NUM_SCOUTS)
-
-// Returns the array index in ship array for a specific SpeciesID.
-static inline COUNT ShipIndex (SPECIES_ID SpeciesID)
+static inline COUNT
+ShipIndex (SPECIES_ID SpeciesID)
 {
 	for (COUNT x = 0; x < NUM_SHIPS; x++)
 		if (SpeciesID == ship[x])
@@ -2761,9 +2546,8 @@ static inline COUNT ShipIndex (SPECIES_ID SpeciesID)
 	return (NUM_SHIPS);
 }
 
-// Creates a ship map based on seed. We need up to two maps loaded
-// at once to be able to handle the load/save game preview window.
-static inline void SeedShipMap (SPECIES_ID *map, int seed)
+static inline void
+SeedShipMap (SPECIES_ID *map, int seed)
 {
 	RandomContext *ShipGenRNG = RandomContext_New ();
 	UWORD rand_val;
@@ -2816,8 +2600,6 @@ SwapStrings (STRING a, STRING b, COUNT ia, COUNT ib)
 	(SetAbsStringTableIndex (a, ia))->data = swap;
 }
 
-// Uses a ship map to map species ID to another species ID.
-// When in load window, it uses two ship maps to fake a valid response.
 SPECIES_ID
 SeedShip (SPECIES_ID SpeciesID, BOOLEAN loadWindow)
 {
@@ -2857,147 +2639,3 @@ SeedShip (SPECIES_ID SpeciesID, BOOLEAN loadWindow)
 	}
 	return target;
 }
-
-#ifdef NEVER
-// Arilou 250 and why not Human, Slylandro
-// Druuge 1400
-// Ilwrath 1410 and Chmrr, Chenjesu technically
-// Mycon 1070
-// Orz 333 and Androsynth
-// Pkunk 666
-// Spathi 1000 and Mmrnmhrm (eventually)
-// Supox 333	
-// Thraddash 833
-// Umgah 833 (poor Umgah are defined by their suffering)
-// Ur Quan and Kohr Ah both 2666, and Syreen, KA/UQ and use the SAMATRA_DEFINED as homeworld
-// Utwig 666
-// VUX 900
-// Yehat 750 and Shofixti
-// Zoq Fot 320
-/*
-ARILOU_ID:
-CHMMR_ID:
-EARTHLING_ID:
-ORZ_ID:
-PKUNK_ID:
-SHOFIXTI_ID:
-SPATHI_ID:
-SUPOX_ID:
-THRADDASH_ID:
-UTWIG_ID:
-VUX_ID:
-YEHAT_ID:
-MELNORME_ID:
-DRUUGE_ID:
-ILWRATH_ID:
-MYCON_ID:
-SLYLANDRO_ID:
-UMGAH_ID:
-UR_QUAN_ID:
-ZOQFOTPIK_ID:
-SYREEN_ID:
-KOHR_AH_ID:
-ANDROSYNTH_ID:
-CHENJESU_ID:
-MMRNMHRM_ID:
-*/
-
-//
-// Known location (SoI)		Map homeworld	offset		Jitter	Str		J/S %
-// androsyn      0, 0,
-// arilou        438, 6372,		438, 6372	same		0		250		0
-// chenjesu      0, 0,
-// chmmr         0, 0,
-// druuge        9500, 2792,	9469, 2806	31, -14		34.015	1400	2.43
-// human         1752, 1450,		same
-// ilwrath       48, 1700,		229, 3666	Not using this one
-// kohrah        6000, 6250,	6200, 5935	-200, 315	373.129	2666	14.00
-// melnorme      MAX_X_UNIVERSE >> 1, MAX_Y_UNIVERSE >> 1,
-// mmrnmhrm      0, 0,
-// mycon         6392, 2200,	6291, 2208	101, -8		101.316	1070	9.47
-// orz           3608, 2637,	3713, 2537	-113, 100	145.000	333		43.54
-// pkunk         502, 401,		522, 525	-20, -124	125.603	666		18.86
-// shofixti      0, 0,
-// slylandr      333, 9812,		same
-// spathi        2549, 3600,	2416, 3687	133, -87	158.928	1000	15.89
-// supox         7468, 9246,	7414, 9124	54, 122		133.417	333		40.07
-// syreen        0, 0,
-// thradd        2535, 8358,	2535, 8358	same??		0		833		0
-// umgah         1798, 6000,	1978, 5968	-180, 32	182.822	833		21.95
-// urquan        5750, 6000,	6200, 5935	-450, 65	454.670	2666	17.05
-// utwig         8534, 8797,	8630, 8693	-96, 104	141.534	666		21.25
-// vux           4412, 1558,	4333, 1687	79, -129	151.268	900		16.80
-// yehat         4970, 40,		4923, 294	47, -254	258.312	750		34.44
-// zoqfot        3761, 5333,	4000, 5437	-239, -104	260.647	320		81.45
-//
-// Default starmaps for races and plots
-// {{2908, 269}, MAKE_STAR (DWARF_STAR, BLUE_BODY, -1), SHOFIXTI_DEFINED, 4, 82},
-// {{4923, 294}, MAKE_STAR (DWARF_STAR, YELLOW_BODY, -1), YEHAT_DEFINED, 3, 74},
-// {{ 522, 525}, MAKE_STAR (DWARF_STAR, YELLOW_BODY, -1), PKUNK_DEFINED, 3, 92},
-// {{6858, 577}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), MYCON_TRAP_DEFINED, 0, 123},
-// {{4681, 916}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), RAINBOW0_DEFINED, 6, 75},
-// {{9333, 937}, MAKE_STAR (SUPER_GIANT_STAR, YELLOW_BODY, -1), MELNORME0_DEFINED, 2, 5},
-// {{1559, 993}, MAKE_STAR (SUPER_GIANT_STAR, RED_BODY, -1), MELNORME1_DEFINED, 1, 80},
-// {{1752, 1450}, MAKE_STAR (DWARF_STAR, YELLOW_BODY, -1), SOL_DEFINED, 0, 129},
-// {{4333, 1687}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), VUX_DEFINED, 2, 88},
-// {{3345, 1931}, MAKE_STAR (DWARF_STAR, YELLOW_BODY, -1), START_COLONY_DEFINED, 0, 98},
-// {{3352, 1940}, MAKE_STAR (SUPER_GIANT_STAR, WHITE_BODY, -1), MELNORME2_DEFINED, 0, 97},
-// {{4221, 1986}, MAKE_STAR (DWARF_STAR, BLUE_BODY, -1), MAIDENS_DEFINED, 1, 100},
-// {{6479, 2062}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), EGG_CASE1_DEFINED, 3, 71},
-// {{2104, 2083}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), ZOQ_SCOUT_DEFINED, 0, 118},
-// {{6291, 2208}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), MYCON_DEFINED, 5, 71},
-// {{ 742, 2268}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), CHMMR_DEFINED, 0, 117},
-// {{6395, 2312}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), SUN_DEVICE_DEFINED, 2, 12},
-// {{3713, 2537}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), ORZ_DEFINED, 3, 86},
-// {{3587, 2566}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), ANDROSYNTH_DEFINED, 7, 86},
-// {{3654, 2587}, MAKE_STAR (SUPER_GIANT_STAR, GREEN_BODY, -1), MELNORME3_DEFINED, 1, 86},
-// {{3721, 2619}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), TAALO_PROTECTOR_DEFINED, 4, 86},
-// {{6008, 2631}, MAKE_STAR (DWARF_STAR, YELLOW_BODY, -1), EGG_CASE0_DEFINED, 2, 14},
-// {{3499, 2648}, MAKE_STAR (DWARF_STAR, BLUE_BODY, -1), EXCAVATION_SITE_DEFINED, 1, 87},
-// {{6354, 2729}, MAKE_STAR (DWARF_STAR, WHITE_BODY, -1), EGG_CASE2_DEFINED, 3, 12},
-// {{9469, 2806}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), DRUUGE_DEFINED, 6, 61},
-// {{6020, 2979}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), RAINBOW1_DEFINED, 3, 13},
-// {{9000, 3250}, MAKE_STAR (DWARF_STAR, RED_BODY, -1), ALGOLITES_DEFINED, 0, 113},
-// {{2354, 3291}, MAKE_STAR (SUPER_GIANT_STAR, RED_BODY, -1), MELNORME4_DEFINED, 1, 106},
-// {{1104, 3333}, MAKE_STAR (DWARF_STAR, WHITE_BODY, -1), MOTHER_ARK_DEFINED, 4, 84},
-// {{1758, 3418}, MAKE_STAR (DWARF_STAR, BLUE_BODY, -1), SPATHI_MONUMENT_DEFINED, 2, 108},
-// {{ 229, 3666}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), ILWRATH_DEFINED, 1, 76},
-// {{2416, 3687}, MAKE_STAR (GIANT_STAR, ORANGE_BODY, -1), SPATHI_DEFINED, 5, 109},
-// {{4125, 3770}, MAKE_STAR (DWARF_STAR, BLUE_BODY, -1), SYREEN_DEFINED, 0, 114},
-// {{5937, 3937}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), SHIP_VAULT_DEFINED, 5, 10},
-// {{5708, 4604}, MAKE_STAR (DWARF_STAR, RED_BODY, -1), URQUAN0_DEFINED, 0, 104},
-// {{5006, 5011}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), URQUAN1_DEFINED, 3, 11},
-// {{3679, 5068}, MAKE_STAR (DWARF_STAR, YELLOW_BODY, -1), ZOQ_COLONY0_DEFINED, 3, 17},
-// {{7416, 5083}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), RAINBOW2_DEFINED, 3, 68},
-// {{3770, 5250}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), ZOQ_COLONY1_DEFINED, 2, 17},
-// {{7020, 5291}, MAKE_STAR (DWARF_STAR, BLUE_BODY, -1), KOHRAH0_DEFINED, 2, 68},
-// {{3416, 5437}, MAKE_STAR (DWARF_STAR, BLUE_BODY, -1), ZOQ_COLONY3_DEFINED, 2, 16},
-// {{4000, 5437}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), ZOQFOT_DEFINED, 1, 18},
-// {{3937, 5625}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), ZOQ_COLONY2_DEFINED, 2, 18},
-// {{9645, 5791}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), BURVIXESE_DEFINED, 0, 130},
-// {{6200, 5935}, MAKE_STAR (DWARF_STAR, YELLOW_BODY, -1), SAMATRA_DEFINED, 4, 21},
-// {{1978, 5968}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), TALKING_PET_DEFINED, 2, 54},
-// {{4625, 6000}, MAKE_STAR (DWARF_STAR, BLUE_BODY, -1), URQUAN2_DEFINED, 1, 131},
-// {{1578, 6668}, MAKE_STAR (SUPER_GIANT_STAR, GREEN_BODY, -1), MELNORME5_DEFINED, 1, 56},
-// {{5145, 6958}, MAKE_STAR (DWARF_STAR, BLUE_BODY, -1), KOHRAH1_DEFINED, 8, 28},
-// {{8625, 7000}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), RAINBOW3_DEFINED, 1, 41},
-// {{ 395, 7458}, MAKE_STAR (DWARF_STAR, BLUE_BODY, -1), RAINBOW4_DEFINED, 2, 60},
-// {{6479, 7541}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), KOHRAH2_DEFINED, 0, 38},
-// {{5875, 7729}, MAKE_STAR (SUPER_GIANT_STAR, YELLOW_BODY, -1), MELNORME6_DEFINED, 1, 34},
-// {{2836, 7857}, MAKE_STAR (DWARF_STAR, WHITE_BODY, -1), RAINBOW5_DEFINED, 5, 53},
-// {{ 562, 8000}, MAKE_STAR (GIANT_STAR, GREEN_BODY, -1), URQUAN_WRECK_DEFINED, 1, 59},
-// {{5437, 8270}, MAKE_STAR (DWARF_STAR, RED_BODY, -1), RAINBOW6_DEFINED, 5, 48},
-// {{2535, 8358}, MAKE_STAR (DWARF_STAR, YELLOW_BODY, -1), THRADD_DEFINED, 4, 53},
-// {{2582, 8507}, MAKE_STAR (SUPER_GIANT_STAR, YELLOW_BODY, -1), MELNORME7_DEFINED, 1, 2},
-// {{7666, 8666}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), RAINBOW7_DEFINED, 2, 46},
-// {{2776, 8673}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), AQUA_HELIX_DEFINED, 6, 53},
-// {{8630, 8693}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), UTWIG_DEFINED, 2, 3},
-// {{8534, 8797}, MAKE_STAR (DWARF_STAR, ORANGE_BODY, -1), RAINBOW8_DEFINED, 3, 3},
-// {{ 333, 8916}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), DESTROYED_STARBASE_DEFINED, 3, 57}, // here
-// {{9960, 9042}, MAKE_STAR (GIANT_STAR, WHITE_BODY, -1), RAINBOW9_DEFINED, 0, 42},
-// {{7414, 9124}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), SUPOX_DEFINED, 2, 47},
-// {{8500, 9372}, MAKE_STAR (DWARF_STAR, YELLOW_BODY, -1), BOMB_DEFINED, 6, 45},
-// {{9159, 9745}, MAKE_STAR (SUPER_GIANT_STAR, BLUE_BODY, -1), MELNORME8_DEFINED, 1, 4},
-// {{5704, 9795}, MAKE_STAR (DWARF_STAR, YELLOW_BODY, -1), VUX_BEAST_DEFINED, 4, 49},
-// {{ 333, 9812}, MAKE_STAR (DWARF_STAR, GREEN_BODY, -1), SLYLANDRO_DEFINED, 2, 27},
-#endif
