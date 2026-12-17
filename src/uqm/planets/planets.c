@@ -464,8 +464,8 @@ DrawOrbitalDisplay (DRAW_ORBITAL_MODE Mode)
 	{
 		DrawOrbitMapGraphic ();
 
-		if (optLanderView == 0)
-			InitPCLander (TRUE);
+		if (!optLanderView)
+			InitLanderUI (0, OPT_PC, TRUE);
 	}
 	else if (Mode == DRAW_ORBITAL_FULL)
 	{
@@ -484,8 +484,14 @@ DrawOrbitalDisplay (DRAW_ORBITAL_MODE Mode)
 	{
 		SetContext (GetScanContext (NULL));
 		DrawPlanet (0, BLACK_COLOR);
-		if (optLanderView == 0)
-			InitPCLander (FALSE);
+		if (!optLanderView)
+		{
+			PLANET_DESC *currPlanet = pSolarSysState->pOrbitalDesc;
+			BOOLEAN cantLand = currPlanet->data_index & PLANET_SHIELDED ||
+					((currPlanet->data_index >= FIRST_GAS_GIANT) &&
+						(currPlanet->data_index <= LAST_GAS_GIANT));
+			InitLanderUI (0, OPT_PC, cantLand);
+		}			
 	}
 
 	if (Mode != DRAW_ORBITAL_UPDATE)

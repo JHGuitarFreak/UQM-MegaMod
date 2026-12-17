@@ -70,7 +70,7 @@ struct LanderInputState {
 			// Frame rate control
 };
 
-FRAME LanderFrame[8];
+FRAME LanderFrame[7];
 BYTE LanderUpgradesFlag;
 static SOUND LanderSounds;
 MUSIC_REF LanderMusic;
@@ -149,7 +149,7 @@ LIFEFORM_DESC CreatureData[] =
 	{SPEED_MOTIONLESS | DANGER_MONSTROUS, MAKE_BYTE (1, 1)},
 			// Evil One
 	{BEHAVIOR_UNPREDICTABLE | SPEED_SLOW | DANGER_HARMLESS,
-			MAKE_BYTE (1, 1)}, // ? was 0, 1
+			MAKE_BYTE (0, 1)},
 			// Brainbox Bulldozers
 	{BEHAVIOR_HUNT | AWARENESS_HIGH | SPEED_FAST | DANGER_MONSTROUS,
 			MAKE_BYTE (15, 15)},
@@ -173,7 +173,9 @@ extern PRIM_LINKS DisplayLinks;
 
 // TODO: redefine these in terms of CONTEXT width/height
 #define SURFACE_WIDTH SIS_SCREEN_WIDTH
+#define UNSCALED_SURFACE_WIDTH RES_DESCALE (SURFACE_WIDTH)
 #define SURFACE_HEIGHT (SIS_SCREEN_HEIGHT - MAP_HEIGHT - MAP_BORDER_HEIGHT)
+#define UNSCALED_SURFACE_HEIGHT RES_DESCALE (SURFACE_HEIGHT)
 
 #define REPAIR_LANDER (1 << 7)
 #define REPAIR_TRANSITION (1 << 6)
@@ -184,17 +186,13 @@ extern PRIM_LINKS DisplayLinks;
 
 #define LANDER_SPEED_DENOM (optLanderView == 0 ? 14 : 10)
 
+static BOOLEAN optEnhancedMsgs = FALSE;
+static int optHazardFade = OPT_PC;
+
 static BYTE lander_flags;
 static POINT curLanderLoc;
-static BYTE AlarmTextIndex = NUM_TEXT_FRAMES;
-static int crew_left;
-static int shieldHit;
-		// which shield was hit, assuming it helped
-static int damage_index;
-		// number of lander damage frames left
-static int explosion_index;
-		// lander explosion progression. Semantics are similar to an
-		// inverse of ELEMENT.life_span
+		
+static int test_val;
 static int turn_wait;
 		// thus named for similar semantics to ELEMENT.turn_wait
 static int weapon_wait;
@@ -202,98 +200,14 @@ static int weapon_wait;
 
 static BYTE num_crew_rows = 0;
 static BYTE num_crew_cols = 0;
-static BYTE crew_x_offs = 0;
-static BYTE crew_y_offs = 0;
+static POINT landerUIPoints[4];
 
 // TODO: We may want to make the PLANETSIDE_DESC fields into static vars
-PLANETSIDE_DESC *planetSideDesc;
+static PLANETSIDE_DESC *pPSD;
 
 EXTENT MapSurface;
 
 #define ON_THE_GROUND   0
-
-CONTEXT
-CreatePCLanderContext (void)
-{
-	CONTEXT oldContext;
-	CONTEXT context;
-	RECT r;
-
-	// PCLanderContext rect is relative to SpaceContext
-	oldContext = SetContext (SpaceContext);
-	GetContextClipRect (&r);
-
-	context = CreateContext ("PCLanderContext");
-	SetContext (context);
-	SetContextFGFrame (Screen);
-	r.corner.x += (r.extent.width - MAP_WIDTH)
-			+ (SAFE_X * 2 + SAFE_NUM_SCL (1));
-	r.corner.y += r.extent.height - MAP_HEIGHT;
-	r.extent.width = RES_SCALE (UQM_MAP_WIDTH - SC2_MAP_WIDTH) - SIS_ORG_X
-			+ SAFE_POS (1);
-	r.extent.height = MAP_HEIGHT;
-	SetContextClipRect (&r);
-
-	SetContext (oldContext);
-
-	return context;
-}
-
-CONTEXT
-GetPCLanderContext (BOOLEAN *owner)
-{
-	// TODO: Make CONTEXT ref-counted
-	if (PCLanderContext)
-	{
-		if (owner)
-			*owner = FALSE;
-	}
-	else
-	{
-		if (owner)
-			*owner = TRUE;
-		PCLanderContext = CreatePCLanderContext ();
-	}
-	return PCLanderContext;
-}
-
-void
-DestroyPCLanderContext (void)
-{
-	if (PCLanderContext)
-	{
-		DestroyContext (PCLanderContext);
-		PCLanderContext = NULL;
-	}
-}
-
-static Color
-DamageColorCycle (Color c, COUNT i)
-{
-	static const Color damage_tab[DAMAGE_CYCLE + 1] =
-			LANDER_DAMAGE_COLOR_TABLE;
-
-	if (i)
-		c = damage_tab[i];
-	else if (sameColor(c, damage_tab[0]))
-		c = damage_tab[6];
-	else if (sameColor(c, damage_tab[6]))
-		c = damage_tab[5];
-	else if (sameColor(c, damage_tab[5]))
-		c = damage_tab[4];
-	else if (sameColor(c, damage_tab[4]))
-		c = damage_tab[3];
-	else if (sameColor(c, damage_tab[3]))
-		c = damage_tab[2];
-	else if (sameColor(c, damage_tab[2]))
-		c = damage_tab[1];
-	else
-		c = damage_tab[0];
-
-	return c;
-}
-
-static HELEMENT AddGroundDisaster (COUNT which_disaster);
 
 void
 object_animation (ELEMENT *ElementPtr)
@@ -302,14 +216,9 @@ object_animation (ELEMENT *ElementPtr)
 	PRIMITIVE *pPrim;
 
 	pPrim = &DisplayArray[ElementPtr->PrimIndex];
-	if (GetPrimType (pPrim) == STAMPFILL_PRIM
-			&& !((ElementPtr->state_flags & FINITE_LIFE)
-			&& ElementPtr->mass_points == EARTHQUAKE_DISASTER))
+	if (GetPrimType (pPrim) == STAMPFILL_PRIM)
 	{
-		Color c;
-
-		c = DamageColorCycle (GetPrimColor (pPrim), 0);
-		if (sameColor(c, WHITE_COLOR))
+		if (!ElementPtr->colorCycleIndex)
 		{
 			SetPrimType (pPrim, STAMP_PRIM);
 			if (ElementPtr->hit_points == 0)
@@ -320,12 +229,28 @@ object_animation (ELEMENT *ElementPtr)
 
 				PlaySound (
 						SetAbsSoundIndex (LanderSounds, LIFEFORM_CANNED),
-						NotPositional (), NULL, GAME_SOUND_PRIORITY
-					);
+						NotPositional (), NULL, GAME_SOUND_PRIORITY);
+			}
+
+			if (ElementPtr->state_flags & FINITE_LIFE)
+			{
+				// Special one-time animations for objects
+				// Brainbox bulldozers explosion for now
+				ElementPtr->turn_wait = MAKE_BYTE (2, 2);
+				ZeroVelocityComponents (&ElementPtr->velocity);
+				ElementPtr->hit_points = 0;
+				pPrim->Object.Stamp.frame =
+						SetAbsFrameIndex (pSolarSysState->PlanetSideFrame[2], 0);
+				PlaySound (SetAbsSoundIndex (LanderSounds, LANDER_DESTROYED),
+						NotPositional (), NULL, GAME_SOUND_PRIORITY + 1);
 			}
 		}
-
-		SetPrimColor (pPrim, c);
+		else
+		{
+			SetPrimColor (pPrim, GetColorMapColor (1, 
+					pPSD->DamageColors[ElementPtr->colorCycleIndex]));
+			ElementPtr->colorCycleIndex--;
+		}		
 	}
 
 	frame_index = GetFrameIndex (pPrim->Object.Stamp.frame) + 1;
@@ -338,81 +263,7 @@ object_animation (ELEMENT *ElementPtr)
 		pPrim->Object.Stamp.frame =
 				IncFrameIndex (pPrim->Object.Stamp.frame);
 		
-		if (ElementPtr->state_flags & FINITE_LIFE)
-		{
-			/* A natural disaster */
-			if (ElementPtr->mass_points == DEATH_EXPLOSION)
-			{	// Lander explosion
-				++explosion_index;
-				if (explosion_index >= EXPLOSION_LIFE)
-				{	// XXX: The last frame is drawn twice
-					pPrim->Object.Stamp.frame =
-							DecFrameIndex (pPrim->Object.Stamp.frame);
-				}
-			}
-			else if (ElementPtr->mass_points == EARTHQUAKE_DISASTER)
-			{
-				//SIZE s; unused
-				SIZE frame_amount = 13; 
-
-
-				// XXX: Was 0x8000 the background flag on 3DO?
-				/*if (frame_index >= (frame_amount)) unused
-					s = 0;
-				else
-					s = ((frame_amount + 1)- frame_index) >> 1;
-
-				SetPrimColor (pPrim,
-						BUILD_COLOR (
-							0x8000 | MAKE_RGB15 (0x1F, 0x1F, 0x1F), s));*/
-
-				SetPrimColor (pPrim, WHITE_COLOR);
-				if (frame_index == (frame_amount))
-					PlaySound (
-							SetAbsSoundIndex (LanderSounds,
-								EARTHQUAKE_DISASTER),
-							NotPositional (), NULL, GAME_SOUND_PRIORITY);
-			}
-			
-			if (ElementPtr->mass_points == LAVASPOT_DISASTER
-					&& frame_index == 5
-					&& TFB_Random () % 100 < 90)
-			{
-				HELEMENT hLavaElement;
-
-				/* Change lava-spot direction of travel */
-				hLavaElement = AddGroundDisaster (LAVASPOT_DISASTER);
-				if (hLavaElement)
-				{
-					ELEMENT *LavaElementPtr;
-
-					angle = FACING_TO_ANGLE (ElementPtr->facing);
-					LockElement (hLavaElement, &LavaElementPtr);
-					LavaElementPtr->next.location =
-							ElementPtr->next.location;
-					LavaElementPtr->next.location.x +=
-							COSINE (angle, RES_SCALE (4));
-					LavaElementPtr->next.location.y +=
-							SINE (angle, RES_SCALE (4));
-					if (LavaElementPtr->next.location.y < 0)
-						LavaElementPtr->next.location.y = 0;
-					else if (LavaElementPtr->next.location.y >=
-							(MAP_HEIGHT << MAG_SHIFT))
-						LavaElementPtr->next.location.y =
-								(MAP_HEIGHT << MAG_SHIFT) - 1;
-					if (LavaElementPtr->next.location.x < 0)
-						LavaElementPtr->next.location.x +=
-								SCALED_MAP_WIDTH << MAG_SHIFT;
-					else
-						LavaElementPtr->next.location.x %=
-								SCALED_MAP_WIDTH << MAG_SHIFT;
-					LavaElementPtr->facing = NORMALIZE_FACING (
-							ElementPtr->facing + (TFB_Random () % 3 - 1));
-					UnlockElement (hLavaElement);
-				}
-			}
-		}
-		else if (!(frame_index & 3) && ElementPtr->hit_points)
+		if (!(frame_index & 3) && ElementPtr->hit_points)
 		{
 			BYTE index;
 			COUNT speed;
@@ -527,54 +378,256 @@ object_animation (ELEMENT *ElementPtr)
 			}
 		}
 	}
+}
 
-	if ((ElementPtr->state_flags & FINITE_LIFE)
-			&& ElementPtr->mass_points == DEATH_EXPLOSION
-			&& GetSuccLink (DisplayLinks) != ElementPtr->PrimIndex)
-		lander_flags |= ADD_AT_END;
+static void
+disaster_animation (ELEMENT *ElementPtr)
+{
+	COUNT frame_index, angle;
+	PRIMITIVE *pPrim;
+
+	pPrim = &DisplayArray[ElementPtr->PrimIndex];
+
+	frame_index = GetFrameIndex (pPrim->Object.Stamp.frame) + 1;
+	if (LONIBBLE (ElementPtr->turn_wait))
+		--ElementPtr->turn_wait;
+	else
+	{
+		ElementPtr->turn_wait += HINIBBLE (ElementPtr->turn_wait);
+
+		switch (ElementPtr->mass_points)
+		{
+			case EARTHQUAKE_DISASTER:
+			{
+				SIZE s;
+
+				pPrim->Object.Stamp.frame =
+						IncFrameIndex (pPrim->Object.Stamp.frame);
+
+				if (frame_index < 5)
+					s = (14 - frame_index) >> 1;
+				else if (frame_index >= 13)
+					s = (22 - frame_index) >> 1;
+				else
+					s = 0;
+				// XXX: Was 0x8000 the background flag on 3DO?
+				//SetPrimColor (pPrim, BUILD_COLOR (0x8000 | MAKE_RGB15 (0x1F, 0x1F, 0x1F), s));
+				if (is3DO (optHazardFade))
+					SetPrimColor (pPrim, BUILD_COLOR_RGBA (0xFF, 0xFF, 0xFF, 0x1F * (s + 1)));
+				else 
+					SetPrimColor (pPrim, WHITE_COLOR);
+				if (frame_index == 13)
+					PlaySound (SetAbsSoundIndex (
+							LanderSounds, EARTHQUAKE_DISASTER),
+							NotPositional (), NULL, GAME_SOUND_PRIORITY);
+			}
+			break;
+
+			case LAVASPOT_DISASTER:
+				pPrim->Object.Stamp.frame =
+					IncFrameIndex (pPrim->Object.Stamp.frame);
+				if (frame_index == 5 && TFB_Random () % 100 < 90)
+				{
+					HELEMENT hLavaElement;
+
+					/* Change lava-spot direction of travel */
+					hLavaElement = AllocElement ();
+					if (hLavaElement)
+					{
+						ELEMENT *LavaElementPtr;
+						PRIMITIVE *LavaPrim;
+
+						angle = FACING_TO_ANGLE (ElementPtr->facing);
+
+						LockElement (hLavaElement, &LavaElementPtr);
+
+						LavaPrim = &DisplayArray[LavaElementPtr->PrimIndex];
+						LavaElementPtr->playerNr = PS_NON_PLAYER;
+						LavaElementPtr->state_flags = FINITE_LIFE;
+						LavaElementPtr->preprocess_func = disaster_animation;
+						LavaElementPtr->mass_points = LAVASPOT_DISASTER;
+						
+						LavaElementPtr->next.location =
+								ElementPtr->next.location;
+						LavaElementPtr->next.location.x +=
+								COSINE (angle, RES_SCALE (4));
+						LavaElementPtr->next.location.y +=
+								SINE (angle, RES_SCALE (4));
+
+						if (LavaElementPtr->next.location.y < 0)
+							LavaElementPtr->next.location.y = 0;
+						else if (LavaElementPtr->next.location.y >=
+								(MAP_HEIGHT << MAG_SHIFT))
+							LavaElementPtr->next.location.y =
+									(MAP_HEIGHT << MAG_SHIFT) - 1;
+
+						if (LavaElementPtr->next.location.x < 0)
+							LavaElementPtr->next.location.x +=
+									SCALED_MAP_WIDTH << MAG_SHIFT;
+						else
+							LavaElementPtr->next.location.x %=
+									SCALED_MAP_WIDTH << MAG_SHIFT;
+
+						SetPrimType (LavaPrim, STAMP_PRIM);
+						LavaElementPtr->facing = NORMALIZE_FACING (
+								ElementPtr->facing + (TFB_Random () % 3 - 1));
+						LavaPrim->Object.Stamp.frame = 
+								LanderFrame[LAVASPOT_DISASTER];
+						LavaElementPtr->turn_wait = MAKE_BYTE (0, 0);
+
+						LavaElementPtr->life_span =
+							GetFrameCount(LavaPrim->Object.Stamp.frame)
+							* (LONIBBLE (LavaElementPtr->turn_wait) + 1) - 1;
+
+						UnlockElement (hLavaElement);
+						PutElement (hLavaElement);
+					}
+				}
+			break;
+
+			case SAFE_LIGHTNING:
+			case LIGHTNING_DISASTER:
+			{
+				COUNT num_frames;
+
+				num_frames = GetFrameCount (pPrim->Object.Stamp.frame) - 7;
+				if (GetFrameIndex (pPrim->Object.Stamp.frame) >= num_frames)
+				{
+					/* Advance to the next surface strike effect frame */
+					// XXX: This is unused, we never get here
+					pPrim->Object.Stamp.frame =
+							IncFrameIndex (pPrim->Object.Stamp.frame);
+				}
+				else
+				{
+					Color c;
+
+					if (is3DO (optHazardFade))
+					{
+						SIZE s;
+
+						s = 7 - ((SIZE)ElementPtr->cycle -
+								(SIZE)ElementPtr->life_span);
+						if (s < 0)
+							s = 0;
+
+						c = BUILD_COLOR_RGBA (0xFF, 0xFF, 0xFF, 0x1F * (s + 1));
+					}
+					else if (isPC (optHazardFade))
+					{
+						c = GetColorMapColor (0x01, 0xF +
+							(((SIZE)ElementPtr->cycle -
+								(SIZE)ElementPtr->life_span) >> 1));
+					}
+					else
+						c = WHITE_COLOR;
+
+					SetPrimColor (pPrim, c);
+
+					if (ElementPtr->mass_points == LIGHTNING_DISASTER)
+					{
+						/* This one always strikes the lander and can hurt */
+						if (pPSD->crew_left && TFB_Random () % 100 < 10
+								&& !pPSD->InTransit)
+							lander_flags |= KILL_CREW;
+
+						ElementPtr->next.location = curLanderLoc;
+					}
+
+					pPrim->Object.Stamp.frame =
+							SetAbsFrameIndex (pPrim->Object.Stamp.frame,
+							TFB_Random () % num_frames);
+				}
+
+				ElementPtr->turn_wait += HINIBBLE (ElementPtr->turn_wait);
+
+				if (GetSuccLink (DisplayLinks) != ElementPtr->PrimIndex)
+					lander_flags |= ADD_AT_END;
+			}			
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+static void
+lander_explosion_animation (ELEMENT *ElementPtr)
+{
+	PRIMITIVE *pPrim;
+
+	pPrim = &DisplayArray[ElementPtr->PrimIndex];
+
+	if (LONIBBLE (ElementPtr->turn_wait))
+		--ElementPtr->turn_wait;
+	else
+	{// Lander explosion
+		ElementPtr->turn_wait += HINIBBLE (ElementPtr->turn_wait);
+
+		pPrim->Object.Stamp.frame =
+				IncFrameIndex (pPrim->Object.Stamp.frame);
+	}
+
+	lander_flags |= ADD_AT_END;
 }
 
 #define NUM_LANDER_CREW 12
 
 static void
-DeltaLanderCrew (SIZE crew_delta, COUNT which_disaster)
+DrawCrewmanIcon (BYTE state, BYTE pos)
 {
 	STAMP s;
 	CONTEXT OldContext;
 
+	s.frame = SetAbsFrameIndex (LanderFrame[0], 44 + state);
+
+	OldContext = SetContext (LanderContext);
+
+	s.origin.x = landerUIPoints[1].x + (RES_SCALE (6)
+		* (pos % num_crew_cols));
+	s.origin.y = landerUIPoints[1].y - (RES_SCALE (6)
+		* (pos / num_crew_cols));
+
+	DrawStamp (&s);
+	SetContext (OldContext);
+}
+
+static void
+DeltaLanderCrew (SIZE crew_delta, COUNT which_disaster)
+{
+	BYTE state = LANDERSEAT_ALIVE;
+
 	if (crew_delta > 0)
 	{// Filling up the crew bar when landing.
-		crew_delta = crew_left;
-		crew_left += 1;
-
-		s.frame = SetAbsFrameIndex (LanderFrame[0], 55);
+		crew_delta = pPSD->crew_left;
+		pPSD->crew_left += 1;
 	}
 	else
 	{
-		shieldHit = 0;
+		pPSD->shield_hit = 0;
 
 		if (optGodModes >= OPTVAL_INF_HEALTH)
 			return; // We're immortal
 
-		if (crew_left < 1)
+		if (pPSD->crew_left < 1)
 			return; // irrelevant -- all dead
 
-		damage_index = DAMAGE_CYCLE;
-		
 		if (!(GET_GAME_STATE (LANDER_SHIELDS) &
 				(1 << which_disaster)) || TFB_Random () % 100 >= 95)
 		{// No shield, or it did not help
-			--crew_left;
-			crew_delta = crew_left;
+			pPSD->damage_index = DAMAGE_CYCLE;
+			--pPSD->crew_left;
+			crew_delta = pPSD->crew_left;
 
-			s.frame = SetAbsFrameIndex (LanderFrame[0], 56);
+			state = LANDERSEAT_DEAD;
 
 			PlaySound (SetAbsSoundIndex (LanderSounds, LANDER_INJURED),
 					NotPositional (), NULL, GAME_SOUND_PRIORITY);
 		}
 		else
 		{// Shield absorbed damage
-			shieldHit = which_disaster + 1;
+			pPSD->shield_hit = MAKE_BYTE (DAMAGE_CYCLE,
+					(EXTENDED ? which_disaster : 0));
 			return;
 		}
 
@@ -584,16 +637,8 @@ DeltaLanderCrew (SIZE crew_delta, COUNT which_disaster)
 
 	if (optLanderView == 3 && CrewTimeOut > 0)
 		return;
-
-	OldContext = SetContext (LanderContext);
-
-	s.origin.x = crew_x_offs + (RES_SCALE (6)
-		* (crew_delta % num_crew_cols));
-	s.origin.y = crew_y_offs - (RES_SCALE (6)
-		* (crew_delta / num_crew_cols));
-
-	DrawStamp (&s);
-	SetContext (OldContext);
+	
+	DrawCrewmanIcon (state, (BYTE)crew_delta);
 }
 
 #define WS_BASELINE_X ((SCREEN_WIDTH >> 1) - (RES_SCALE (4) * (num_crew_cols - 1) / 2))
@@ -605,7 +650,7 @@ FullScreenLanderCrew (void)
 	int i;
 	RECT r;
 
-	if (crew_left == 0)
+	if (pPSD->crew_left == 0)
 	{
 		CrewTimeOut = 0;
 		return;
@@ -618,7 +663,7 @@ FullScreenLanderCrew (void)
 	r.extent.width = RES_SCALE (3);
 	r.extent.height = RES_SCALE (3);
 
-	for (i = 0; i < crew_left; ++i)
+	for (i = 0; i < pPSD->crew_left; ++i)
 	{
 		r.corner.x = WS_BASELINE_X + (RES_SCALE (4) * (i % num_crew_cols));
 		r.corner.y = WS_BASELINE_Y + (RES_SCALE (4) * (i / num_crew_cols));
@@ -629,27 +674,21 @@ FullScreenLanderCrew (void)
 	CrewTimeOut--;
 }
 
-#define CREW_SHIFT (RES_SCALE (8) - (crew_left < 7 ? RES_SCALE (4) : 0))
+#define CREW_SHIFT (RES_SCALE (8) - (pPSD->crew_left < 7 ? RES_SCALE (4) : 0))
 #define ELEMENT_SHIFT (pPSD->ElementLevel == 0 ? RES_SCALE (4) : 0)
 
 static void
-WholeScreenCargo (void)
+FullScreenCargo (void)
 {
 	RECT r;
 	Color old_color;
-	PLANETSIDE_DESC *pPSD;
 	float element_percent = 0.0f;
 
-	if (crew_left == 0)
+	if (!pPSD->crew_left || !CargoTimeOut)
 	{
 		CargoTimeOut = 0;
 		return;
 	}
-
-	if (CargoTimeOut == 0)
-		return;
-
-	pPSD = planetSideDesc;
 
 	old_color = SetContextForeGroundColor (BRIGHT_RED_COLOR);
 
@@ -727,9 +766,9 @@ WholeScreenCargo (void)
 }
 
 static void
-FillLanderHold (PLANETSIDE_DESC *pPSD, COUNT scan, COUNT NumRetrieved)
+FillLanderHold (COUNT scan, COUNT NumRetrieved)
 {
-	COUNT start_count, tmpholdint;
+	COUNT start_count, tmpholdint, minFrameIdx, bioFrameIdx;
 	STAMP s;
 	CONTEXT OldContext;
 
@@ -738,12 +777,14 @@ FillLanderHold (PLANETSIDE_DESC *pPSD, COUNT scan, COUNT NumRetrieved)
 
 	CargoTimeOut = NUM_CREW_FRAMES;
 
+	minFrameIdx = 51 + (!optLanderView ? 4 : 0);
+	bioFrameIdx = 53 + (!optLanderView ? 4 : 0);
+
 	if (scan == BIOLOGICAL_SCAN)
 	{
 		start_count = pPSD->BiologicalLevel;
 
-		s.frame = SetAbsFrameIndex (
-				(optLanderView == 0 ? LanderFrame[7] : LanderFrame[0]), 41);
+		s.frame = SetAbsFrameIndex (LanderFrame[0], bioFrameIdx);
 
 		pPSD->BiologicalLevel += NumRetrieved;
 	}
@@ -751,281 +792,204 @@ FillLanderHold (PLANETSIDE_DESC *pPSD, COUNT scan, COUNT NumRetrieved)
 	{
 		start_count = pPSD->ElementLevel;
 		pPSD->ElementLevel += NumRetrieved;
-		if (GET_GAME_STATE(IMPROVED_LANDER_CARGO))
+		if (GET_GAME_STATE (IMPROVED_LANDER_CARGO))
 		{
 			start_count >>= 1;
 			NumRetrieved = (pPSD->ElementLevel >> 1) - start_count;
 		}
 
-		s.frame = SetAbsFrameIndex (
-			(optLanderView == 0 ? LanderFrame[7] : LanderFrame[0]), 43);
+		s.frame = SetAbsFrameIndex (LanderFrame[0], minFrameIdx);
 	}
 
-	tmpholdint =
-			((start_count + NumRetrieved) * MAX_HOLD_BARS / MAX_SCROUNGED)
-			- ((start_count * MAX_HOLD_BARS / MAX_SCROUNGED)
-			+ (NumRetrieved * MAX_HOLD_BARS / MAX_SCROUNGED));
-	start_count = start_count * MAX_HOLD_BARS / MAX_SCROUNGED;
-	NumRetrieved = (NumRetrieved * MAX_HOLD_BARS / MAX_SCROUNGED)
-			+ tmpholdint;
-
-	s.origin.x = 0;
-	s.origin.y = -(int)RES_SCALE (start_count);
-	if (!(start_count & 1))
-		s.frame = IncFrameIndex (s.frame);
-
-	OldContext = SetContext (LanderContext);
-
-	while (NumRetrieved--)
+	if (optLanderView < 3)
 	{
-		if (start_count++ & 1)
+		tmpholdint =
+				((start_count + NumRetrieved) * MAX_HOLD_BARS / MAX_SCROUNGED)
+				- ((start_count * MAX_HOLD_BARS / MAX_SCROUNGED)
+				+ (NumRetrieved * MAX_HOLD_BARS / MAX_SCROUNGED));
+		start_count = start_count * MAX_HOLD_BARS / MAX_SCROUNGED;
+		NumRetrieved = (NumRetrieved * MAX_HOLD_BARS / MAX_SCROUNGED)
+				+ tmpholdint;
+
+		s.origin.x = 0;
+		s.origin.y = -(int)RES_SCALE (start_count);
+		if (!(start_count & 1))
 			s.frame = IncFrameIndex (s.frame);
-		else
-			s.frame = DecFrameIndex (s.frame);
 
-		if (optLanderView < 3)
-			DrawStamp(&s);
+		OldContext = SetContext (LanderContext);
 
-		s.origin.y -= RES_SCALE (1);
+		while (NumRetrieved--)
+		{
+			if (start_count++ & 1)
+				s.frame = IncFrameIndex (s.frame);
+			else
+				s.frame = DecFrameIndex (s.frame);
+
+			DrawStamp (&s);
+
+			s.origin.y -= RES_SCALE (1);
+		}
+		SetContext (OldContext);
 	}
-	SetContext (OldContext);
 }
 
-static bool
-pickupNode (PLANETSIDE_DESC *pPSD, COUNT NumRetrieved,
-		ELEMENT *ElementPtr, const INTERSECT_CONTROL *LanderControl,
-		const INTERSECT_CONTROL *ElementControl, COUNT Scan)
-{	
-	BYTE EType;
-	UNICODE ch, *pStr;
-	COUNT *Amount, Max, Offset;
-	BOOLEAN PartialPickup;
+static void
+SetupPickupText (ELEMENT *elemPtr, COUNT textIndex, BYTE NumRetrieved,
+		BYTE NumLeft, BYTE textColor, BOOLEAN tieToElem)
+{
+	UNICODE *pStr1;
+	UNICODE *pStr2;
+	POPUP_TEXT *popup;
 
-	Amount = &pPSD->BiologicalLevel;
-	Max = MAX_SCROUNGED;
-	EType = ElementPtr->thrust_wait;
-	Offset = BIOLOGICAL_STRING_BASE;
-
-	if (Scan != BIOLOGICAL_SCAN) 
+	if (pPSD->CurrElement != elemPtr)
 	{
-		Amount = &pPSD->ElementLevel;
-		Max = pPSD->MaxElementLevel;
-		EType = ElementPtr->turn_wait;
-		Offset = ELEMENTS_STRING_BASE;
+		pPSD->PopupCount = optLanderView
+			? (++pPSD->PopupCount) % 3
+			: pPSD->PopupCount;
+
+		pPSD->CurrElement = elemPtr;
 	}
+	
+	popup = &pPSD->MineralText[pPSD->PopupCount];
+	popup->ElemPtr = tieToElem ? elemPtr : NULL;
 
-	// JMS: The rest of partially scavenged minerals stay on the surface.
-	PartialPickup = FALSE;
+	if (LOBYTE (popup->NumFrames))
+		return;
 
-	if (*Amount >= Max)
+	if (!optEnhancedMsgs)
+		textColor = RADIOACTIVE;
+
+	if (NumLeft != 255 && optEnhancedMsgs)
+		sprintf (popup->AmountBuf, "%u/%u", NumRetrieved, NumLeft);
+	else
+		sprintf (popup->AmountBuf, "%u", NumRetrieved);
+	
+	popup->NumFrames = NUM_TEXT_FRAMES | (textColor << 8);
+
+	popup->Text[0].baseline = optLanderView
+			? DisplayArray[elemPtr->PrimIndex].Object.Stamp.origin
+			: MAKE_POINT (RADAR_WIDTH >> 1, RES_SCALE (8));			
+	popup->Text[0].CharCount = (COUNT)utf8StringCount (popup->AmountBuf);
+
+	pStr1 = GAME_STRING (textIndex);
+	pStr2 = strchr (pStr1, ' ');
+
+	popup->Text[1].pStr = pStr1;
+	popup->Text[1].CharCount = pStr2
+			? (COUNT)utf8StringCountN (pStr1, pStr2)
+			: (COUNT)utf8StringCount (pStr1);
+	popup->Text[1].baseline = popup->Text[0].baseline;
+	popup->Text[1].baseline.y += RES_SCALE (7);
+
+	popup->Text[2].pStr = pStr2 ? ++pStr2 : "";
+	popup->Text[2].CharCount = pStr2
+			? (COUNT)utf8StringCount(pStr2)
+			: 0;
+	popup->Text[2].baseline = popup->Text[1].baseline;
+	popup->Text[2].baseline.y += RES_SCALE (7);
+}
+
+// returns true if the node was picked up.
+static bool
+pickupMineralNode (COUNT NumRetrieved, ELEMENT *ElementPtr)
+{
+	BYTE EType;
+	BOOLEAN pickedUp = TRUE;
+	BYTE NodeLeft = 255;
+
+	if (pPSD->ElementLevel >= pPSD->MaxElementLevel)
 	{
 		// Lander full
 		PlaySound (SetAbsSoundIndex (LanderSounds, LANDER_FULL),
 				NotPositional (), NULL, GAME_SOUND_PRIORITY);
 
-		pPSD->NumFrames = AlarmTextIndex;
-		sprintf (pPSD->AmountBuf, GAME_STRING (ELEMENTS_STRING_BASE 
-				+ 133));
-
-		pPSD->MineralText[0].baseline.x = (MapSurface.width >> 1)
-			+ (ElementControl->EndPoint.x - LanderControl->EndPoint.x);
-		pPSD->MineralText[0].baseline.y = (MapSurface.height >> 1)
-			+ (ElementControl->EndPoint.y - LanderControl->EndPoint.y)
-				- RES_SCALE (7);
-		pPSD->MineralText[0].CharCount = (COUNT)~0;
-
-		pPSD->MineralText[1].CharCount = 0;
-		pPSD->MineralText[2].CharCount = 0;
-
+		if (optEnhancedMsgs)
+			SetupPickupText (ElementPtr, ELEMENTS_STRING_BASE + 133,
+					0, ElementPtr->mass_points, RADIOACTIVE, TRUE);
 		return false;
 	}
 
-	if (*Amount + NumRetrieved > Max)
+	if (pPSD->ElementLevel + NumRetrieved > pPSD->MaxElementLevel)
 	{
-		SIZE which_node;
-		COUNT oldsize = ElementPtr->mass_points;
-
 		// Deposit could only be picked up partially.
-		NumRetrieved = (COUNT)(Max - *Amount);
+		NumRetrieved = (COUNT)(pPSD->MaxElementLevel - pPSD->ElementLevel);
 
-		if (Scan != BIOLOGICAL_SCAN && optPartialPickup)
-		{	// JMS: Subtract the scavenged kilotons from the mineral
-			// deposit. The rest will stay on the surface.
-			ElementPtr->mass_points -= NumRetrieved;
-		
-			// JMS: This makes the mineral deposit subtraction keep  
-			// in effect even after leaving & re-entering the planet.
-			which_node = HIBYTE (ElementPtr->scan_node) - 1;
-			pSolarSysState->SysInfo.PlanetInfo.
-					PartiallyScavengedList[MINERAL_SCAN][which_node] =
-						NumRetrieved;
-		
-			// JMS: If the deposit was large and its amount now equates to
-			// a smaller deposit, change its graphics.
-			if ((oldsize > 22 && ElementPtr->mass_points <= 22)
-					|| (oldsize > 15 && ElementPtr->mass_points <= 15))
-			{
-				PRIMITIVE *pPrim = &DisplayArray[ElementPtr->PrimIndex];
-				BYTE gfx_index_change = 0;
-			
-				if (oldsize > 22 && ElementPtr->mass_points <= 15)
-					gfx_index_change = 2;
-				else
-					gfx_index_change = 1;
-			
-				// Change the scan screen gfx.
-				ElementPtr->current.image.frame = SetRelFrameIndex (
-						ElementPtr->current.image.frame,
-						(2 - gfx_index_change));
-				ElementPtr->next.image.frame =
-						ElementPtr->current.image.frame;
+		NodeLeft = ElementPtr->mass_points;
 
-				// Notify the engine that the scan screen gfx should be
-				// updated.
-				ElementPtr->state_flags |= CHANGING;
-				SET_GAME_STATE (PLANETARY_CHANGE, 1);
-			
-				// Change the surface screen gfx.
-				pPrim->Object.Stamp.frame = SetRelFrameIndex (
-						pPrim->Object.Stamp.frame, -gfx_index_change);
-			}
-		
-			PartialPickup = TRUE;
-		}
-
-		if (Scan == BIOLOGICAL_SCAN && optPartialPickup)
+		if (optPartialPickup)
 		{
-			// Lander full
-			PlaySound (SetAbsSoundIndex (LanderSounds, LANDER_FULL),
-					NotPositional (), NULL, GAME_SOUND_PRIORITY);
+			BYTE oldMass = ElementPtr->mass_points;
+			BYTE newMass = ElementPtr->mass_points - NumRetrieved;
+			BYTE gfxOffs;
 
-			pPSD->NumFrames = AlarmTextIndex;
-			sprintf (pPSD->AmountBuf, GAME_STRING (ELEMENTS_STRING_BASE 
-					+ 134));
+			pSolarSysState->SysInfo.PlanetInfo.
+				PartiallyScavengedList[MINERAL_SCAN]
+				[HIBYTE(ElementPtr->scan_node) - 1] = NumRetrieved;
 
-			pPSD->MineralText[0].baseline.x = (MapSurface.width >> 1)
-				+ (ElementControl->EndPoint.x - LanderControl->EndPoint.x);
-			pPSD->MineralText[0].baseline.y = (MapSurface.height >> 1)
-				+ (ElementControl->EndPoint.y - LanderControl->EndPoint.y)
-					- RES_SCALE (7);
-			pPSD->MineralText[0].CharCount = (COUNT)~0;
+			gfxOffs = (oldMass > 22 && newMass <= 22) +
+				(oldMass > 15 && newMass <= 15);
 
-			pPSD->MineralText[1].CharCount = 0;
-			pPSD->MineralText[2].CharCount = 0;
-			return false;
+			ElementPtr->mass_points = newMass;
+
+			ElementPtr->next.image.frame -= gfxOffs;
+
+			ElementPtr->state_flags |= CHANGING;
+			SET_GAME_STATE (PLANETARY_CHANGE, 1);
+
+			DisplayArray[ElementPtr->PrimIndex].Object.Stamp.frame -= gfxOffs;
+
+			pickedUp = FALSE;
 		}
 	}
 
-	FillLanderHold (pPSD, Scan, NumRetrieved);
+	FillLanderHold (MINERAL_SCAN, NumRetrieved);
 
-	if (Scan != BIOLOGICAL_SCAN)
+	if (optScatterElements)
 	{
 		BYTE NumNodesGrabbed = pPSD->NodeData.NumNodesGrabbed;
 
-		pPSD->ElementAmounts[ElementCategory (EType)] += NumRetrieved;
-
-		pPSD->NodeData.NodeType[NumNodesGrabbed] = EType;
+		pPSD->NodeData.NodeType[NumNodesGrabbed] = ElementPtr->turn_wait;
 		pPSD->NodeData.NodeAmounts[NumNodesGrabbed] = NumRetrieved;
 		pPSD->NodeData.NumNodesGrabbed++;
 	}
 
-	pPSD->NumFrames = NUM_TEXT_FRAMES;
-	sprintf (pPSD->AmountBuf, "%u", NumRetrieved);
-	pStr = GAME_STRING (EType + Offset);
+	EType = ElementPtr->turn_wait;
+	pPSD->ElementAmounts[ElementCategory (EType)] += NumRetrieved;
 
-	pPSD->MineralText[0].baseline.x = (MapSurface.width >> 1)
-			+ (ElementControl->EndPoint.x - LanderControl->EndPoint.x);
-	pPSD->MineralText[0].baseline.y = (MapSurface.height >> 1)
-			+ (ElementControl->EndPoint.y - LanderControl->EndPoint.y);
-	pPSD->MineralText[0].CharCount = (COUNT)~0;
-	pPSD->MineralText[1].pStr = pStr;
+	SetupPickupText (ElementPtr, EType + ELEMENTS_STRING_BASE,
+			NumRetrieved, NodeLeft, ElementCategory (EType), !pickedUp);
 
-	while ((ch = *pStr++) && ch != ' ')
-		;
-	if (ch == '\0')
-	{
-		pPSD->MineralText[1].CharCount = (COUNT)~0;
-		pPSD->MineralText[2].CharCount = 0;
-	}
-	else  /* ch == ' ' */
-	{
-		// Name contains a space. Print over
-		// two lines.
-		pPSD->MineralText[1].CharCount = (COUNT)utf8StringCountN (
-				pPSD->MineralText[1].pStr, pStr - 1);
-		pPSD->MineralText[2].pStr = pStr;
-		pPSD->MineralText[2].CharCount = (COUNT)~0;
-	}
-
-	// JMS
-	return (PartialPickup ? false : true);
+	return pickedUp;
 }
 
-static void
-ExplodeCritter (ELEMENT *ElementPtr)
+static bool
+pickupBioNode (COUNT NumRetrieved, ELEMENT *ElementPtr)
 {
-	HELEMENT hExplosionElement;
-	SIZE temp_which_node;
-				
-	hExplosionElement = AllocElement ();
-	if (hExplosionElement)
+	if (pPSD->BiologicalLevel >= MAX_SCROUNGED || (optPartialPickup &&
+			(pPSD->BiologicalLevel + NumRetrieved > MAX_SCROUNGED)))
 	{
-		ELEMENT *ExplosionElementPtr;
-		LockElement (hExplosionElement, &ExplosionElementPtr);
-					
-		ExplosionElementPtr->mass_points = DEATH_EXPLOSION;
-		ExplosionElementPtr->state_flags = FINITE_LIFE;
-		ExplosionElementPtr->playerNr = PS_NON_PLAYER;
-		ExplosionElementPtr->next.location = ElementPtr->next.location;
-		ExplosionElementPtr->preprocess_func = object_animation;
-		ExplosionElementPtr->turn_wait = MAKE_BYTE (2, 2);
-		ExplosionElementPtr->life_span = EXPLOSION_LIFE
-				* (LONIBBLE (ExplosionElementPtr->turn_wait));
-
-		SetPrimType (&DisplayArray[ExplosionElementPtr->PrimIndex],
-				STAMP_PRIM);
-		DisplayArray[ExplosionElementPtr->PrimIndex].Object.Stamp.frame =
-				SetAbsFrameIndex (LanderFrame[0], 46);
-
-		// JMS: This keeps track of the explosion frames. Normally
-		// explosion occurs only once (lander explodes). If we don't zero
-		// this variable here, the explosion anim can run only once
-		// properly and would get stuck in the last frame after that on all
-		// the subsequent explosions.
-		explosion_index = 0;
-					
-		UnlockElement (hExplosionElement);
-		InsertElement (hExplosionElement, GetHeadElement ());
-					
-		PlaySound (SetAbsSoundIndex (LanderSounds, LANDER_DESTROYED),
-				NotPositional (), NULL, GAME_SOUND_PRIORITY + 1);
-					
-		ElementPtr->state_flags |= DISAPPEARING;
-				// JMS: Delete the critter frame
-		ElementPtr->mass_points = 0;
-				// JMS: Make sure critter/explosion doesn't give biodata.
-					
-		// JMS: This marks the exploded critter "collected". (even though
-		// there was no biodata to collect). This ensures the critter isn't
-		// resurrected when visiting the planet next time.
-		temp_which_node = HIBYTE (ElementPtr->scan_node) - 1;
-		pSolarSysState->SysInfo.
-				PlanetInfo.ScanRetrieveMask[BIOLOGICAL_SCAN] |=
-					(1L << temp_which_node);
-				// Mark this bio blip's state as "collected".
-				// 
-		//pSolarSysState->CurNode = (COUNT)~0;
-				// GenerateLifeForms will update the states of ALL
-				// bio-blips when run.
-		//callGenerateForScanType (pSolarSysState,
-		//		pSolarSysState->pOrbitalDesc, &pSolarSysState->CurNode,
-		//		BIOLOGICAL_SCAN);
-				// Re-run GenerateLifeForms so the changed state takes
-				// effect
-		SET_GAME_STATE (PLANETARY_CHANGE, 1);
-				// Save the changes to the file containing the states of
-				// all lifeforms.
+		// Lander is full.
+		PlaySound (SetAbsSoundIndex (LanderSounds, LANDER_FULL),
+				NotPositional (), NULL, GAME_SOUND_PRIORITY);
+		if (optEnhancedMsgs)
+			SetupPickupText (ElementPtr, ELEMENTS_STRING_BASE + 134,
+					0, ElementPtr->mass_points, RADIOACTIVE, TRUE);
+		return false;
 	}
+
+	if (pPSD->BiologicalLevel + NumRetrieved > MAX_SCROUNGED)
+	{
+		// Node could only be picked up partially.
+		NumRetrieved = (COUNT)(MAX_SCROUNGED - pPSD->BiologicalLevel);
+	}
+
+	FillLanderHold (BIOLOGICAL_SCAN, NumRetrieved);
+
+	if (optEnhancedMsgs)
+		SetupPickupText (ElementPtr, ElementPtr->thrust_wait 
+				+ BIOLOGICAL_STRING_BASE, NumRetrieved, 255, NOBLE, FALSE);
+
+	return true;
 }
 
 static void
@@ -1041,22 +1005,15 @@ shotCreature (ELEMENT *ElementPtr, BYTE value,
 	--ElementPtr->hit_points;
 	if (ElementPtr->hit_points == 0)
 	{
-		// Brainbox bulldozers (Tractors at moon) explode.
-		if ((ElementPtr->mass_points & ~CREATURE_AWARE) == 24)
-		{
-			ExplodeCritter (ElementPtr);
-		}		
-		else
-		{	// Can other creatures.
-			// Stash the type of creature in the
-			// thrust_wait field.  It seems to be unused
-			// by the game for anything at this point
-			ElementPtr->thrust_wait =
-					ElementPtr->mass_points & ~CREATURE_AWARE;
-			ElementPtr->mass_points = value;
-			DisplayArray[ElementPtr->PrimIndex].Object.Stamp.frame =
-					pSolarSysState->PlanetSideFrame[0];
-		}
+		// Can other creatures.
+		// Stash the type of creature in the
+		// thrust_wait field.  It seems to be unused
+		// by the game for anything at this point
+		ElementPtr->thrust_wait =
+				ElementPtr->mass_points & ~CREATURE_AWARE;
+		ElementPtr->mass_points = value;
+		DisplayArray[ElementPtr->PrimIndex].Object.Stamp.frame =
+				pSolarSysState->PlanetSideFrame[0];
 	}
 	else if (CreatureData[ElementPtr->mass_points & ~CREATURE_AWARE]
 			.Attributes & SPEED_MASK)
@@ -1073,8 +1030,18 @@ shotCreature (ELEMENT *ElementPtr, BYTE value,
 		ElementPtr->mass_points |= CREATURE_AWARE;
 	}
 
+	if ((ElementPtr->mass_points & ~CREATURE_AWARE) == BRAINBOX_BULLDOZER)
+	{
+		// Bulldozers on the moon explode
+		// Only in EXTENDED
+		// Cannot reach this IF statement otherwise - bulldozers filter 
+		// out on collision check because of their val being 0
+		ElementPtr->state_flags = FINITE_LIFE;
+		ElementPtr->life_span = 6 + EXPLOSION_LIFE * 3 - 1;
+	}
+
 	SetPrimType (pPrim, STAMPFILL_PRIM);
-	SetPrimColor (pPrim, WHITE_COLOR);
+	ElementPtr->colorCycleIndex = NUM_DAMAGE_COLORS - 1;
 
 	PlaySound (SetAbsSoundIndex (LanderSounds, LANDER_HITS),
 			NotPositional (), NULL, GAME_SOUND_PRIORITY);
@@ -1094,7 +1061,6 @@ CheckObjectCollision (COUNT index)
 	DRAWABLE LanderHandle;
 	PRIMITIVE *pPrim;
 	PRIMITIVE *pLanderPrim;
-	PLANETSIDE_DESC *pPSD = planetSideDesc;
 
 	if (index != END_OF_LIST)
 	{
@@ -1165,7 +1131,7 @@ CheckObjectCollision (COUNT index)
 				if (pLanderPrim == 0)
 				{
 					/* Collision of lander with another object */
-					if (crew_left == 0 || pPSD->InTransit)
+					if (pPSD->crew_left == 0 || pPSD->InTransit)
 						break;
 
 					if (ElementPtr->state_flags & FINITE_LIFE)
@@ -1257,10 +1223,11 @@ CheckObjectCollision (COUNT index)
 						case ENERGY_SCAN:
 							break;
 						case MINERAL_SCAN:
+							if (!pickupMineralNode (NumRetrieved, ElementPtr))
+								continue;
+							break;
 						case BIOLOGICAL_SCAN:
-							if (!pickupNode (pPSD, NumRetrieved,
-									ElementPtr, &LanderControl, 
-									&ElementControl, scan))
+							if (!pickupBioNode (NumRetrieved, ElementPtr))
 								continue;
 							break;
 					}
@@ -1282,179 +1249,122 @@ CheckObjectCollision (COUNT index)
 }
 
 static void
-lightning_process (ELEMENT *ElementPtr)
+AddDisaster (COUNT which_disaster)
 {
-	PRIMITIVE *pPrim;
+	HELEMENT hDisasterElement;
 
-	pPrim = &DisplayArray[ElementPtr->PrimIndex];
-	if (LONIBBLE (ElementPtr->turn_wait))
-		--ElementPtr->turn_wait;
-	else
-	{
-		COUNT num_frames;
-
-		num_frames = GetFrameCount (pPrim->Object.Stamp.frame) - 7;
-		if (GetFrameIndex (pPrim->Object.Stamp.frame) >= num_frames)
-		{
-			/* Advance to the next surface strike effect frame */
-			// XXX: This is unused, we never get here
-			pPrim->Object.Stamp.frame =
-					IncFrameIndex (pPrim->Object.Stamp.frame);
-		}
-		else
-		{
-			SIZE s;
-#define NUM_CYCLES 8
-			static const Color color_tab[NUM_CYCLES] =
-					LIGHTNING_COLOR_TABLE;
-
-			s = ElementPtr->life_span;
-			if (s > NUM_CYCLES - 1)
-				s = NUM_CYCLES - 1;
-			SetPrimColor (pPrim, color_tab[s]);
-
-			if (ElementPtr->mass_points == LIGHTNING_DISASTER)
-			{
-				/* This one always strikes the lander and can hurt */
-				if (crew_left && TFB_Random () % 100 < 10
-						&& !planetSideDesc->InTransit)
-					lander_flags |= KILL_CREW;
-
-				ElementPtr->next.location = curLanderLoc;
-			}
-
-			pPrim->Object.Stamp.frame =
-					SetAbsFrameIndex (pPrim->Object.Stamp.frame,
-					TFB_Random () % num_frames);
-		}
-
-		ElementPtr->turn_wait += HINIBBLE (ElementPtr->turn_wait);
-	}
-
-	if (GetSuccLink (DisplayLinks) != ElementPtr->PrimIndex)
-		lander_flags |= ADD_AT_END;
-}
-
-static void
-AddLightning (void)
-{
-	HELEMENT hLightningElement;
-
-	hLightningElement = AllocElement ();
-	if (hLightningElement)
+	hDisasterElement = AllocElement ();
+	if (hDisasterElement)
 	{
 		DWORD rand_val;
-		ELEMENT *LightningElementPtr;
-
-		LockElement (hLightningElement, &LightningElementPtr);
-
-		LightningElementPtr->playerNr = PS_NON_PLAYER;
-		LightningElementPtr->state_flags = FINITE_LIFE;
-		LightningElementPtr->preprocess_func = lightning_process;
-		if (TFB_Random () % 100 >= 25)
-			LightningElementPtr->mass_points = 0; /* harmless */
-		else
-			LightningElementPtr->mass_points = LIGHTNING_DISASTER;
-
-		rand_val = TFB_Random ();
-		LightningElementPtr->life_span = 10 + (HIWORD (rand_val) % 10) + 1;
-		LightningElementPtr->next.location.x = (curLanderLoc.x
-				+ ((SCALED_MAP_WIDTH << MAG_SHIFT)
-				- ((SURFACE_WIDTH >> 1) - 6))
-				+ (RES_BOOL (LOBYTE (rand_val), rand_val)
-				% (SURFACE_WIDTH - RES_SCALE (12))))
-				% (SCALED_MAP_WIDTH << MAG_SHIFT);
-		LightningElementPtr->next.location.y = (curLanderLoc.y
-				+ ((MAP_HEIGHT << MAG_SHIFT) - ((SURFACE_HEIGHT >> 1) - 6))
-				+ (RES_BOOL (HIBYTE (rand_val), rand_val)
-				% (SURFACE_HEIGHT - RES_SCALE (12))))
-				% (MAP_HEIGHT << MAG_SHIFT);
-
-		LightningElementPtr->cycle = LightningElementPtr->life_span;
-
-		if (!IS_HD)
-		{
-			SetPrimType (&DisplayArray[LightningElementPtr->PrimIndex],
-					STAMPFILL_PRIM);
-			SetPrimColor (&DisplayArray[LightningElementPtr->PrimIndex],
-					WHITE_COLOR);
-		}
-		else
-			SetPrimType (&DisplayArray[LightningElementPtr->PrimIndex],
-					STAMP_PRIM);
-
-		DisplayArray[LightningElementPtr->PrimIndex].Object.Stamp.frame =
-				LanderFrame[2];
-
-		UnlockElement (hLightningElement);
-
-		PutElement (hLightningElement);
-
-		PlaySound (SetAbsSoundIndex (LanderSounds, LIGHTNING_DISASTER),
-				NotPositional (), NULL, GAME_SOUND_PRIORITY);
-	}
-}
-
-static HELEMENT
-AddGroundDisaster (COUNT which_disaster)
-{
-	HELEMENT hGroundDisasterElement;
-
-	hGroundDisasterElement = AllocElement ();
-	if (hGroundDisasterElement)
-	{
-		DWORD rand_val;
-		ELEMENT *GroundDisasterElementPtr;
+		ELEMENT *DisasterElementPtr;
 		PRIMITIVE *pPrim;
+		COORD x_offs, y_offs;
 
-		LockElement (hGroundDisasterElement, &GroundDisasterElementPtr);
+		LockElement (hDisasterElement, &DisasterElementPtr);
 
-		pPrim = &DisplayArray[GroundDisasterElementPtr->PrimIndex];
-		GroundDisasterElementPtr->mass_points = which_disaster;
-		GroundDisasterElementPtr->playerNr = PS_NON_PLAYER;
-		GroundDisasterElementPtr->state_flags = FINITE_LIFE;
-		GroundDisasterElementPtr->preprocess_func = object_animation;
+		pPrim = &DisplayArray[DisasterElementPtr->PrimIndex];
+		DisasterElementPtr->playerNr = PS_NON_PLAYER;
+		DisasterElementPtr->state_flags = FINITE_LIFE;
+		DisasterElementPtr->preprocess_func = disaster_animation;
+
+		if (which_disaster == LIGHTNING_DISASTER)
+			which_disaster = (TFB_Random () % 100 >= 25 ? 
+				SAFE_LIGHTNING : LIGHTNING_DISASTER);
+
+		DisasterElementPtr->mass_points = which_disaster;
 
 		rand_val = TFB_Random ();
-		GroundDisasterElementPtr->next.location.x = (curLanderLoc.x
-				+ ((SCALED_MAP_WIDTH << MAG_SHIFT)
-				- (SURFACE_WIDTH * 3 / 8))
-				+ (LOWORD (rand_val) % (SURFACE_WIDTH * 3 / 4)))
-				% (SCALED_MAP_WIDTH << MAG_SHIFT);
-		GroundDisasterElementPtr->next.location.y = (curLanderLoc.y
-				+ ((MAP_HEIGHT << MAG_SHIFT) - (SURFACE_HEIGHT * 3 / 8))
-				+ (HIWORD (rand_val) % (SURFACE_HEIGHT * 3 / 4)))
-				% (MAP_HEIGHT << MAG_SHIFT);
-
 
 		if (which_disaster == EARTHQUAKE_DISASTER)
 		{
-			if (!IS_HD)
-				SetPrimType (pPrim, STAMPFILL_PRIM);
-			else
+			x_offs = ((UNSCALED_MAP_WIDTH << MAG_SHIFT)
+				- (UNSCALED_SURFACE_WIDTH * 3 / 8))
+				+ (LOWORD (rand_val) % (UNSCALED_SURFACE_WIDTH * 3 / 4));
+			y_offs = ((SC2_MAP_HEIGHT << MAG_SHIFT)
+				- (UNSCALED_SURFACE_HEIGHT * 3 / 8))
+				+ (HIWORD (rand_val) % (UNSCALED_SURFACE_HEIGHT * 3 / 4));
+
+			DisasterElementPtr->next.location.x = (curLanderLoc.x
+					+ RES_SCALE (x_offs))
+					% (SCALED_MAP_WIDTH << MAG_SHIFT);
+			DisasterElementPtr->next.location.y = (curLanderLoc.y
+					+ RES_SCALE (y_offs))
+					% (MAP_HEIGHT << MAG_SHIFT);
+
+			if (isPC (optHazardFade))
 				SetPrimType (pPrim, STAMP_PRIM);
+			else
+				SetPrimType (pPrim, STAMPFILL_PRIM);
 
-			pPrim->Object.Stamp.frame = LanderFrame[1];
-			GroundDisasterElementPtr->turn_wait = MAKE_BYTE (2, 2);
-		}
-		else /* if (which_disaster == LAVASPOT_DISASTER) */
-		{
-			SetPrimType (pPrim, STAMP_PRIM);
-			GroundDisasterElementPtr->facing =
-					NORMALIZE_FACING (TFB_Random ());
-			pPrim->Object.Stamp.frame = LanderFrame[3];
-			GroundDisasterElementPtr->turn_wait = MAKE_BYTE (0, 0);
-		}
-		GroundDisasterElementPtr->life_span =
+			pPrim->Object.Stamp.frame = LanderFrame[EARTHQUAKE_DISASTER];
+			DisasterElementPtr->turn_wait = MAKE_BYTE (2, 2);
+
+			DisasterElementPtr->life_span =
 				GetFrameCount (pPrim->Object.Stamp.frame)
-				* (LONIBBLE (GroundDisasterElementPtr->turn_wait) + 1) - 1;
+				* (LONIBBLE (DisasterElementPtr->turn_wait) + 1) - 1;
+		}
+		else if (which_disaster == LAVASPOT_DISASTER)
+		{
+			x_offs = ((UNSCALED_MAP_WIDTH << MAG_SHIFT)
+				- (UNSCALED_SURFACE_WIDTH * 3 / 8))
+				+ (LOWORD (rand_val) % (UNSCALED_SURFACE_WIDTH * 3 / 4));
+			y_offs = ((SC2_MAP_HEIGHT << MAG_SHIFT)
+				- (UNSCALED_SURFACE_HEIGHT * 3 / 8))
+				+ (HIWORD (rand_val) % (UNSCALED_SURFACE_HEIGHT * 3 / 4));
 
-		UnlockElement (hGroundDisasterElement);
+			DisasterElementPtr->next.location.x = (curLanderLoc.x
+					+ RES_SCALE (x_offs))
+					% (SCALED_MAP_WIDTH << MAG_SHIFT);
+			DisasterElementPtr->next.location.y = (curLanderLoc.y
+					+ RES_SCALE (y_offs))
+					% (MAP_HEIGHT << MAG_SHIFT);
 
-		PutElement (hGroundDisasterElement);
+			SetPrimType (pPrim, STAMP_PRIM);
+			DisasterElementPtr->facing =
+					NORMALIZE_FACING (TFB_Random ());
+			pPrim->Object.Stamp.frame = LanderFrame[LAVASPOT_DISASTER];
+			DisasterElementPtr->turn_wait = MAKE_BYTE (0, 0);
+
+			DisasterElementPtr->life_span =
+				GetFrameCount (pPrim->Object.Stamp.frame)
+				* (LONIBBLE (DisasterElementPtr->turn_wait) + 1) - 1;
+
+			PlaySound (SetAbsSoundIndex (LanderSounds, LAVASPOT_DISASTER),
+				NotPositional (), NULL, GAME_SOUND_PRIORITY);
+		}
+		else
+		{
+			x_offs = ((UNSCALED_MAP_WIDTH << MAG_SHIFT) 
+				- ((UNSCALED_SURFACE_WIDTH >> 1) - 6))
+				+ (LOBYTE (rand_val) % (UNSCALED_SURFACE_WIDTH - 12));
+
+			y_offs = ((SC2_MAP_HEIGHT << MAG_SHIFT)
+				- ((UNSCALED_SURFACE_HEIGHT >> 1) - 6))
+				+ (HIBYTE (rand_val) % (UNSCALED_SURFACE_HEIGHT - 12));
+
+			DisasterElementPtr->next.location.x = (curLanderLoc.x
+					+ RES_SCALE (x_offs))
+					% (SCALED_MAP_WIDTH << MAG_SHIFT);
+			DisasterElementPtr->next.location.y = (curLanderLoc.y
+					+ RES_SCALE (y_offs))
+					% (MAP_HEIGHT << MAG_SHIFT);
+
+			SetPrimType (pPrim, STAMPFILL_PRIM);
+
+			pPrim->Object.Stamp.frame = LanderFrame[LIGHTNING_DISASTER];
+
+			DisasterElementPtr->life_span = 10 + (HIWORD (rand_val) % 10) + 1;
+			DisasterElementPtr->cycle = DisasterElementPtr->life_span;
+
+			PlaySound (SetAbsSoundIndex (LanderSounds, LIGHTNING_DISASTER),
+				NotPositional (), NULL, GAME_SOUND_PRIORITY);
+		}
+
+		UnlockElement (hDisasterElement);
+
+		PutElement (hDisasterElement);
 	}
-
-	return (hGroundDisasterElement);
 }
 
 // This function replaces the ELEMENT manipulations typically
@@ -1467,25 +1377,21 @@ BuildObjectList (void)
 	DWORD rand_val;
 	POINT org;
 	HELEMENT hElement, hNextElement;
-	PLANETSIDE_DESC *pPSD = planetSideDesc;
 
 	DisplayLinks = MakeLinks (END_OF_LIST, END_OF_LIST);
 	
 	lander_flags &= ~KILL_CREW;
 
 	rand_val = TFB_Random ();
+
 	if (LOBYTE (HIWORD (rand_val)) < pPSD->FireChance)
-	{
-		AddGroundDisaster (LAVASPOT_DISASTER);
-		PlaySound (SetAbsSoundIndex (LanderSounds, LAVASPOT_DISASTER),
-				NotPositional (), NULL, GAME_SOUND_PRIORITY);
-	}
+		AddDisaster (LAVASPOT_DISASTER);
 
 	if (HIBYTE (LOWORD (rand_val)) < pPSD->TectonicsChance)
-		AddGroundDisaster (EARTHQUAKE_DISASTER);
+		AddDisaster (EARTHQUAKE_DISASTER);
 
 	if (LOBYTE (LOWORD (rand_val)) < pPSD->WeatherChance)
-		AddLightning ();
+		AddDisaster (LIGHTNING_DISASTER);
 
 	org = curLanderLoc;
 	for (hElement = GetHeadElement ();
@@ -1569,7 +1475,7 @@ BuildObjectList (void)
 
 			if (lander_flags & ADD_AT_END)
 				InsertPrim (&DisplayLinks, ElementPtr->PrimIndex,
-						END_OF_LIST);
+						END_OF_LIST);				
 			else
 				InsertPrim (&DisplayLinks, ElementPtr->PrimIndex,
 						GetPredLink (DisplayLinks));
@@ -1643,9 +1549,8 @@ ScrollPlanetSide (SIZE dx, SIZE dy, int landingOffset)
 	
 	DrawBatch (DisplayArray, DisplayLinks, 0);
 
-	// Draw the lander while is still alive and keep drawing for a few
-	// frames while it is exploding
-	if (crew_left || damage_index || explosion_index < 3)
+	// Draw the lander while is still alive
+	if (pPSD->crew_left || pPSD->damage_index)
 	{
 		lander_s.origin.x = MapSurface.width >> 1;
 		lander_s.origin.y = (MapSurface.height >> 1) + landingOffset;
@@ -1661,83 +1566,89 @@ ScrollPlanetSide (SIZE dx, SIZE dy, int landingOffset)
 			DrawFilledStamp (&shadow_s);
 		}
 
-		if (damage_index == 0)
-		{	// No damage -- normal lander
-			DrawStamp (&lander_s);
-		}
-		else if (shieldHit)
-		{	// Was protected by a shield
-			--damage_index;
-			if (damage_index > 0)
-			{
-				shield_s.origin = lander_s.origin;
-				shield_s.frame = SetEquFrameIndex (
-						LanderFrame[4], lander_s.frame);
-
-				// XXX: Shouldn't this color-cycle with damage_index?
-				//   damage_index is used, but only as a VGA index!
-				/*SetContextForeGroundColor (BUILD_COLOR (
-						MAKE_RGB15 (0x1F, 0x1F, 0x1F) | 0x8000,
-						damage_index));*/
-				SetContextForeGroundColor (
-						BUILD_COLOR (MAKE_RGB15 (0x1F, 0x1F, 0x1F),
-							damage_index));
-				DrawFilledStamp (&shield_s);
-			}
-			DrawStamp (&lander_s);
-		}
-		else
+		if (pPSD->damage_index)
 		{	// Direct hit, no shield
-			--damage_index;
-			SetContextForeGroundColor (
-					DamageColorCycle (BLACK_COLOR, damage_index));
+			--pPSD->damage_index;
+			SetContextForeGroundColor (GetColorMapColor (1, 
+						pPSD->DamageColors[pPSD->damage_index]));
 			DrawFilledStamp (&lander_s);
 		}
+		else // No damage -- normal lander	
+			DrawStamp (&lander_s);
+
+		if (LONIBBLE (pPSD->shield_hit))
+		{	// Was protected by a shield
+			Color c = WHITE_COLOR;
+			--pPSD->shield_hit;
+
+			shield_s.origin = lander_s.origin;
+			shield_s.frame = SetEquFrameIndex (
+					LanderFrame[4], lander_s.frame);
+
+			if (isPC (optHazardFade))
+			{
+				c = GetColorMapColor (1, pPSD->ShieldColors[
+						LONIBBLE (pPSD->shield_hit) + (6 *
+						HINIBBLE (pPSD->shield_hit))]);
+			}
+			else
+			{
+				if (EXTENDED)
+					c = GetColorMapColor (1, pPSD->ShieldColors[
+						3 + (6 * HINIBBLE (pPSD->shield_hit))]);
+
+				c.a = 32 + 32 * LONIBBLE (pPSD->shield_hit);
+			}
+
+			SetContextForeGroundColor (c);
+			DrawFilledStamp (&shield_s);
+		}		
 	}
 	
-	if (landingOffset == ON_THE_GROUND && crew_left
+	if (landingOffset == ON_THE_GROUND && pPSD->crew_left
 			&& !(lander_flags & NO_COLLISION) 
 			&& GetPredLink (DisplayLinks) != END_OF_LIST)
 		CheckObjectCollision (END_OF_LIST);
 
 	{
-		PLANETSIDE_DESC *pPSD = planetSideDesc;
-		if (pPSD->NumFrames)
-		{
-			--pPSD->NumFrames;
-			SetContextForeGroundColor (
-					pPSD->ColorCycle[pPSD->NumFrames >> 1]);
+		COUNT i;
 
-			if (optLanderView == 0)
-			{
-				pPSD->MineralText[0].baseline.x = RADAR_WIDTH >> 1;
-				pPSD->MineralText[0].baseline.y = RES_SCALE (8);
-						// original value
-			}
-			else
-			{
-				pPSD->MineralText[0].baseline.x -= dx;
-				pPSD->MineralText[0].baseline.y -= dy;
-			}
-			font_DrawText (&pPSD->MineralText[0]);
-			pPSD->MineralText[1].baseline.x =
-					pPSD->MineralText[0].baseline.x;
-			pPSD->MineralText[1].baseline.y =
-					pPSD->MineralText[0].baseline.y + RES_SCALE (7);
-			font_DrawText (&pPSD->MineralText[1]);
-			pPSD->MineralText[2].baseline.x =
-					pPSD->MineralText[1].baseline.x;
-			pPSD->MineralText[2].baseline.y =
-					pPSD->MineralText[1].baseline.y + RES_SCALE (7);
-			font_DrawText (&pPSD->MineralText[2]);
-
-			AlarmTextIndex--;
-			if (!AlarmTextIndex)
-				AlarmTextIndex = NUM_TEXT_FRAMES;
-		}
-		else
+		for (i = 0; i < 3; i++)
 		{
-			AlarmTextIndex = NUM_TEXT_FRAMES;
+			POPUP_TEXT *popup = &pPSD->MineralText[i];
+
+			if (!LOBYTE (popup->NumFrames))
+				continue;
+
+			--popup->NumFrames;
+			SetContextForeGroundColor (GetColorMapColor (
+					0x01, pPSD->TextColors[(LOBYTE (popup->NumFrames) >> 1)
+					+ (16 * HIBYTE (popup->NumFrames))]));
+
+			if (optLanderView)
+			{
+				if (popup->ElemPtr)
+				{
+					popup->Text[0].baseline = 
+						DisplayArray[popup->ElemPtr->PrimIndex].Object.Stamp.origin;
+					popup->Text[1].baseline = popup->Text[0].baseline;
+					popup->Text[2].baseline = popup->Text[1].baseline;
+					popup->Text[1].baseline.y += RES_SCALE (7);
+					popup->Text[2].baseline.y += RES_SCALE (14);
+				}
+				else
+				{
+					popup->Text[0].baseline.x -= dx;
+					popup->Text[0].baseline.y -= dy;
+					popup->Text[1].baseline.x -= dx;
+					popup->Text[1].baseline.y -= dy;
+					popup->Text[2].baseline.x -= dx;
+					popup->Text[2].baseline.y -= dy;
+				}
+			}
+			font_DrawText (&popup->Text[0]);
+			font_DrawText (&popup->Text[1]);
+			font_DrawText (&popup->Text[2]);
 		}
 	}
 
@@ -1756,7 +1667,7 @@ ScrollPlanetSide (SIZE dx, SIZE dy, int landingOffset)
 	if (optLanderView == 3)
 	{
 		FullScreenLanderCrew ();
-		WholeScreenCargo ();
+		FullScreenCargo ();
 	}
 
 	UnbatchGraphics ();
@@ -1842,15 +1753,13 @@ AnimateLanderWarmup (void)
 	SIZE num_crew;
 	STAMP s;
 	TimeCount TimeIn = GetTimeCounter ();
+	BYTE anchorIndex = ANGLE_TO_FACING (FULL_CIRCLE) << 1;;
 
 	SetContext (LanderContext);
 
-	s.origin.x = 0;
-	s.origin.y = 0;
-
-	s.frame = SetAbsFrameIndex (
-			optLanderView ? LanderFrame[0] : LanderFrame[7],
-			(ANGLE_TO_FACING (FULL_CIRCLE) << 1) + 1);
+	s.origin = landerUIPoints[0];
+	s.frame = SetAbsFrameIndex (LanderFrame[0], anchorIndex + 
+			WINDSCREEN_OFFSET);
 
 	DrawStamp (&s);
 
@@ -1872,26 +1781,22 @@ AnimateLanderWarmup (void)
 
 	animationInterframe (&TimeIn, 2);
 
+	s.frame = SetAbsFrameIndex (s.frame, anchorIndex + WEAPON_OFFSET);
 	if (GET_GAME_STATE (IMPROVED_LANDER_SHOT))
-		s.frame = SetAbsFrameIndex (s.frame, 58);
-	else
-		s.frame = SetAbsFrameIndex (s.frame,
-				(ANGLE_TO_FACING (FULL_CIRCLE) << 1) + 2);
+		s.frame = IncFrameIndex (s.frame);
 	DrawStamp (&s);
 
 	animationInterframe (&TimeIn, 2);
 
+	s.frame = SetAbsFrameIndex(s.frame, anchorIndex + THRUSTER_OFFSET);
 	if (GET_GAME_STATE (IMPROVED_LANDER_SPEED))
-		s.frame = SetAbsFrameIndex (s.frame, 57);
+		s.frame = IncFrameIndex (IncFrameIndex (s.frame));
 	else
 	{
-		s.frame = SetAbsFrameIndex (s.frame,
-				(ANGLE_TO_FACING (FULL_CIRCLE) << 1) + 3);
 		DrawStamp (&s);
+		s.frame = IncFrameIndex (s.frame);
 
 		animationInterframe (&TimeIn, 2);
-
-		s.frame = IncFrameIndex (s.frame);
 	}
 	DrawStamp (&s);
 
@@ -1899,7 +1804,7 @@ AnimateLanderWarmup (void)
 	{
 		animationInterframe (&TimeIn, 2);
 
-		s.frame = SetAbsFrameIndex (s.frame, 59);
+		s.frame = SetAbsFrameIndex(s.frame, anchorIndex + CARGO_OFFSET);
 		DrawStamp (&s);
 	}
 
@@ -1973,8 +1878,62 @@ InitPlanetSide (POINT pt)
 		if (optLanderView == 2)
 			RepairSISBorder ();
 
-		// 10 to clear the lander off of the screen
-		ScrollPlanetSide (0, 0, -(MapSurface.height / 2 + RES_SCALE (10)));
+		{// Kruzen: expanded with parts from BuildObjectList()
+		 // so the objects don't pop up during crossfade
+		 // but not run any logic like spawning disasters.
+		 // The change is purely cosmetic
+			STAMP s;
+			HELEMENT hElement, hNextElement;
+
+			ClearDrawable();
+			s.origin.x = -pt.x + (MapSurface.width >> 1);
+			s.origin.y = -pt.y + (MapSurface.height >> 1);
+			s.frame = pSolarSysState->Orbit.TopoZoomFrame;
+
+			DrawStamp(&s);
+			s.origin.x += SCALED_MAP_WIDTH << MAG_SHIFT;
+			DrawStamp(&s);
+			s.origin.x -= SCALED_MAP_WIDTH << (MAG_SHIFT + 1);
+			DrawStamp(&s);
+
+			DisplayLinks = MakeLinks (END_OF_LIST, END_OF_LIST);
+
+			for (hElement = GetHeadElement ();
+					hElement; hElement = hNextElement)
+			{
+				ELEMENT *ElementPtr;
+				PRIMITIVE *pPrim;
+
+				LockElement (hElement, &ElementPtr);					
+
+				pPrim = &DisplayArray[ElementPtr->PrimIndex];
+				pPrim->Object.Stamp.origin.x =
+						ElementPtr->next.location.x
+						- pt.x + (MapSurface.width >> 1);
+				if (pPrim->Object.Stamp.origin.x >=
+						(SCALED_MAP_WIDTH << MAG_SHIFT)
+						- (MapSurface.width * 3 / 2))
+					pPrim->Object.Stamp.origin.x -=
+							SCALED_MAP_WIDTH << MAG_SHIFT;
+				else if (pPrim->Object.Stamp.origin.x <=
+						-((SCALED_MAP_WIDTH << MAG_SHIFT)
+							- (MapSurface.width * 3 / 2)))
+					pPrim->Object.Stamp.origin.x +=
+							SCALED_MAP_WIDTH << MAG_SHIFT;
+
+				pPrim->Object.Stamp.origin.y =
+						ElementPtr->next.location.y
+						- pt.y + (MapSurface.height >> 1);
+				
+				InsertPrim (&DisplayLinks, ElementPtr->PrimIndex,
+						GetPredLink (DisplayLinks));
+
+				hNextElement = GetSuccElement (ElementPtr);
+				UnlockElement (hElement);
+			}
+
+			DrawBatch (DisplayArray, DisplayLinks, 0);
+		}
 
 		if (optLanderView < 3)
 			DrawRadarArea ();
@@ -2043,8 +2002,9 @@ LanderFire (SIZE facing)
 static void
 put_node (ELEMENT *ElementPtr)
 {
-	HELEMENT hNodeElement;
-	ELEMENT *NodeElementPtr;
+	HELEMENT hNodeElement, hShockElement;
+	ELEMENT *NodeElementPtr, *ShockElementPtr;
+	PRIMITIVE *pPrim;
 	NODE_INFO info;
 
 	hNodeElement = AllocElement ();
@@ -2102,10 +2062,43 @@ put_node (ELEMENT *ElementPtr)
 	UnlockElement (hNodeElement);
 
 	PutElement (hNodeElement);
+
+	{
+		hShockElement = AllocElement ();
+		if (!hShockElement)
+			return;
+
+		LockElement (hShockElement, &ShockElementPtr);
+
+		pPrim = &DisplayArray[ShockElementPtr->PrimIndex];
+
+		ShockElementPtr->playerNr = PS_NON_PLAYER;
+		ShockElementPtr->mass_points = EARTHQUAKE_DISASTER;
+		ShockElementPtr->turn_wait = MAKE_BYTE (2, 2);
+		ShockElementPtr->life_span = 4 * LONIBBLE (ShockElementPtr->turn_wait);
+		ShockElementPtr->preprocess_func = disaster_animation;
+		ShockElementPtr->state_flags = FINITE_LIFE | NONSOLID;
+		ShockElementPtr->next.location.x = ElementPtr->next.location.x << MAG_SHIFT;
+		ShockElementPtr->next.location.y = ElementPtr->next.location.y << MAG_SHIFT;
+
+		if (isPC (optHazardFade))
+			SetPrimType (pPrim, STAMP_PRIM);
+		else
+			SetPrimType (pPrim, STAMPFILL_PRIM);
+
+		SetPrimColor (pPrim, WHITE_COLOR);
+
+		pPrim->Object.Stamp.frame = SetAbsFrameIndex (
+				LanderFrame[EARTHQUAKE_DISASTER], 18);
+
+		UnlockElement (hShockElement);
+
+		PutElement (hShockElement);
+	}
 }
 
 static void
-spawn_node (ELEMENT *ElementPtr)
+fly_node (ELEMENT *ElementPtr)
 {
 	if (ElementPtr->next.location.y < 0)
 	{
@@ -2118,42 +2111,67 @@ spawn_node (ELEMENT *ElementPtr)
 		ZeroVelocityComponents (&ElementPtr->velocity);
 	}
 
-	if (ElementPtr->life_span > 0)
+	if (ElementPtr->life_span > 1)
 	{
-		HELEMENT hNodeElement;
-		ELEMENT *NodeElementPtr;
-		SIZE arc;
-		COUNT half_dist = ElementPtr->life_span >> 1;
+		HELEMENT hNodeElement, hShadeElement;
+		ELEMENT *NodeElementPtr, *ShadeElementPtr;
+		COUNT initial = ElementPtr->mass_points;
+		COUNT passed = initial - (ElementPtr->life_span - 1);
+		SIZE arc = (4 * passed * (initial - passed)) / initial;
+		POINT nextLoc = MAKE_POINT (ElementPtr->next.location.x,
+				ElementPtr->next.location.y	- RES_SCALE (arc));
 
-		hNodeElement = AllocElement ();
-		if (!hNodeElement)
-			return;
+		{
+			hShadeElement = AllocElement ();
+			if (!hShadeElement)
+				return;
 
-		LockElement (hNodeElement, &NodeElementPtr);
+			LockElement (hShadeElement, &ShadeElementPtr);
 
-		arc = (abs (abs (half_dist - ElementPtr->life_span)
-				- half_dist)) << 1;
+			ShadeElementPtr->playerNr = PS_NON_PLAYER;
+			ShadeElementPtr->mass_points = 1;
+			ShadeElementPtr->life_span = 1;
+			ShadeElementPtr->state_flags = FINITE_LIFE | NONSOLID;
+			ShadeElementPtr->next.location.x = nextLoc.x - RES_SCALE (arc);
+			ShadeElementPtr->next.location.y = nextLoc.y + RES_SCALE (arc);
 
-		NodeElementPtr->playerNr = PS_NON_PLAYER;
-		NodeElementPtr->mass_points = 1;
-		NodeElementPtr->life_span = 1;
-		NodeElementPtr->state_flags = FINITE_LIFE | NONSOLID;
-		NodeElementPtr->next.location.x = ElementPtr->next.location.x;
-		NodeElementPtr->next.location.y = ElementPtr->next.location.y - arc;
+			SetPrimType (&DisplayArray[ShadeElementPtr->PrimIndex], STAMPFILL_PRIM);
+			SetPrimColor (&DisplayArray[ShadeElementPtr->PrimIndex], 
+						BUILD_COLOR_RGBA (0x00, 0x00, 0x00, 0xAF));
 
-		SetPrimType (&DisplayArray[NodeElementPtr->PrimIndex], STAMP_PRIM);
-		DisplayArray[NodeElementPtr->PrimIndex].Object.Stamp.frame =
-				IncFrameIndex (ElementPtr->next.image.frame);
+			DisplayArray[ShadeElementPtr->PrimIndex].Object.Stamp.frame =
+					IncFrameIndex (ElementPtr->next.image.frame);
 
-		UnlockElement (hNodeElement);
-		InsertElement (hNodeElement, GetHeadElement ());
+			UnlockElement (hShadeElement);
+			InsertElement (hShadeElement, GetHeadElement ());
+		}
 
-		return;
+		{
+			hNodeElement = AllocElement ();
+			if (!hNodeElement)
+				return;
+
+			LockElement (hNodeElement, &NodeElementPtr);
+			
+
+			NodeElementPtr->playerNr = PS_NON_PLAYER;
+			NodeElementPtr->mass_points = 1;
+			NodeElementPtr->life_span = 1;
+			NodeElementPtr->state_flags = FINITE_LIFE | NONSOLID;
+			NodeElementPtr->next.location = nextLoc;
+
+			SetPrimType (&DisplayArray[NodeElementPtr->PrimIndex], STAMP_PRIM);
+			DisplayArray[NodeElementPtr->PrimIndex].Object.Stamp.frame =
+					IncFrameIndex (ElementPtr->next.image.frame);
+
+			UnlockElement (hNodeElement);
+			InsertElement (hNodeElement, GetHeadElement ());
+		}
 	}
-
-	ZeroVelocityComponents (&ElementPtr->velocity);
-
-	put_node (ElementPtr);
+	else if (ElementPtr->life_span == 1)
+		ZeroVelocityComponents (&ElementPtr->velocity);
+	else
+		put_node (ElementPtr);	
 }
 
 static void
@@ -2169,7 +2187,7 @@ LobMineralNode (COUNT which_node, BYTE type, const COUNT amount)
 		return;
 
 	angle = (COUNT)TFB_Random ();
-	dist = ((COUNT)TFB_Random () % 8) + 4;
+	dist = ((COUNT)TFB_Random () % 8) + 5;
 
 	deposit_quality_fine = amount * 10;
 	if (deposit_quality_fine < 150)
@@ -2182,17 +2200,17 @@ LobMineralNode (COUNT which_node, BYTE type, const COUNT amount)
 	LockElement (hNodeElement, &NodeElementPtr);
 
 	NodeElementPtr->playerNr = PS_NON_PLAYER;
-	NodeElementPtr->mass_points = 1;
-	NodeElementPtr->life_span = dist;
+	NodeElementPtr->mass_points = dist;
+	NodeElementPtr->life_span = dist + 1;
 	NodeElementPtr->state_flags = FINITE_LIFE | NONSOLID | APPEARING;
 	NodeElementPtr->next.location = curLanderLoc;
 	NodeElementPtr->cycle = which_node;
 	NodeElementPtr->turn_wait = type;
 	NodeElementPtr->thrust_wait = amount;
-	NodeElementPtr->preprocess_func = spawn_node;
+	NodeElementPtr->preprocess_func = fly_node;
 
 	SetPrimType (&DisplayArray[NodeElementPtr->PrimIndex], STAMPFILL_PRIM);
-	SetPrimColor (&DisplayArray[NodeElementPtr->PrimIndex], BLACK_COLOR);
+	SetPrimColor (&DisplayArray[NodeElementPtr->PrimIndex], NULL_COLOR);
 	NodeElementPtr->current.image.frame = SetAbsFrameIndex (
 			MiscDataFrame, (NUM_SCANDOT_TRANSITIONS * 2)
 			+ ElementCategory (type) * 5);
@@ -2215,12 +2233,8 @@ ScatterDeposits (void)
 {
 	COUNT i, numDeposits;
 	BYTE NumNodesGrabbed;
-	PLANETSIDE_DESC *pPSD = planetSideDesc;
 
-	if (!optScatterElements)
-		return;
-
-	if (!pPSD->NodeData.NumNodesGrabbed)
+	if (!optScatterElements || !pPSD->NodeData.NumNodesGrabbed)
 		return;
 
 	NumNodesGrabbed = pPSD->NodeData.NumNodesGrabbed;
@@ -2244,8 +2258,8 @@ ScatterDeposits (void)
 static BOOLEAN
 LanderExplosion (void)
 {
-	HELEMENT hExplosionElement;
-	ELEMENT *ExplosionElementPtr;
+	HELEMENT hExplosionElement, hPhantomElement;
+	ELEMENT *ExplosionElementPtr, *PhantomElementPtr;
 
 	hExplosionElement = AllocElement ();
 	if (!hExplosionElement)
@@ -2256,26 +2270,50 @@ LanderExplosion (void)
 	ExplosionElementPtr->playerNr = PS_HUMAN_PLAYER;
 	ExplosionElementPtr->mass_points = DEATH_EXPLOSION;
 	ExplosionElementPtr->state_flags = FINITE_LIFE;
+	ExplosionElementPtr->current.location = curLanderLoc;
 	ExplosionElementPtr->next.location = curLanderLoc;
-	ExplosionElementPtr->preprocess_func = object_animation;
+	ExplosionElementPtr->preprocess_func = lander_explosion_animation;
 	// Animation advances every 3rd frame
 	ExplosionElementPtr->turn_wait = MAKE_BYTE (2, 2);
 	ExplosionElementPtr->life_span = EXPLOSION_LIFE
-			* (LONIBBLE (ExplosionElementPtr->turn_wait) + 1);
+			* (LONIBBLE (ExplosionElementPtr->turn_wait) + 1) - 1;
 
 	SetPrimType (&DisplayArray[ExplosionElementPtr->PrimIndex],
 			STAMP_PRIM);
 	DisplayArray[ExplosionElementPtr->PrimIndex].Object.Stamp.frame =
-			SetAbsFrameIndex (LanderFrame[0], 46);
+			SetAbsFrameIndex (LanderFrame[0], 60);
 
 	UnlockElement (hExplosionElement);
 
 	InsertElement (hExplosionElement, GetHeadElement ());
 
+
+	hPhantomElement = AllocElement ();
+	if (!hPhantomElement)
+		return FALSE;
+
+	LockElement (hPhantomElement, &PhantomElementPtr);
+
+	PhantomElementPtr->playerNr = PS_HUMAN_PLAYER;
+	PhantomElementPtr->mass_points = DEATH_EXPLOSION;
+	PhantomElementPtr->state_flags = FINITE_LIFE;
+	PhantomElementPtr->current.location = curLanderLoc;
+	PhantomElementPtr->next.location = curLanderLoc;
+	PhantomElementPtr->preprocess_func = NULL;
+	PhantomElementPtr->turn_wait = 0;
+	PhantomElementPtr->life_span = 2;
+
+	SetPrimType (&DisplayArray[PhantomElementPtr->PrimIndex],
+			STAMP_PRIM);
+	DisplayArray[PhantomElementPtr->PrimIndex].Object.Stamp.frame =
+			LanderFrame[0];
+
+	UnlockElement (hPhantomElement);
+
+	InsertElement (hPhantomElement, GetHeadElement ());
+
 	PlaySound (SetAbsSoundIndex (LanderSounds, LANDER_DESTROYED),
 			NotPositional (), NULL, GAME_SOUND_PRIORITY + 1);
-
-	ScatterDeposits ();
 
 	return TRUE;
 }
@@ -2315,10 +2353,10 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 
 		return TRUE;
 	}
-	else if (crew_left /* alive and taking off */
+	else if (pPSD->crew_left /* alive and taking off */
 			&& ((CurrentInputState.key[PlayerControls[0]][KEY_ESCAPE] ||
 			CurrentInputState.key[PlayerControls[0]][KEY_SPECIAL])
-			|| planetSideDesc->InTransit))
+			|| pPSD->InTransit))
 	{
 		return FALSE;
 	}
@@ -2326,37 +2364,32 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 #ifdef DEBUG
 	if (PulsedInputState.menu[KEY_DEBUG_2])
 	{
-		KillLanderCrewSeq (crew_left, FALSE);
+		KillLanderCrewSeq (pPSD->crew_left, FALSE);
 	}
 #endif
-
-	else if (!crew_left && !damage_index)
+	else if (!pPSD->explosion_index) 
+	{ // Dead and decayed, wait is over
+		return FALSE;
+	}		
+	else if (!pPSD->crew_left && !pPSD->damage_index)
 	{	// Dead, damage dealt, and exploding
-		if (explosion_index > EXPLOSION_LIFE + EXPLOSION_WAIT_FRAMES)
-			return FALSE;
-		
-		if (explosion_index > EXPLOSION_LIFE)
-		{	// Keep going until the wait expires
-			++explosion_index;
-		}
-		else if (explosion_index == 0)
-		{	// Start the explosion animation
-			if (LanderExplosion ())
-			{
-				// Advance the state only once we've got the element
-				++explosion_index;
-			}
-			else
+		if (pPSD->explosion_index == EXPLOSION_WAIT_FRAMES + EXPLOSION_LIFE * 3)
+		{
+			if (!LanderExplosion ())
 			{	// We could not allocate because the queue was full, but
 				// we will get another chance on the next iteration
 				log_add (log_Warning, "DoPlanetSide(): could not"
 						" allocate explosion element!");
+				++pPSD->explosion_index;
 			}
+			else
+				ScatterDeposits ();
 		}
+		--pPSD->explosion_index;
 	}
 	else
 	{
-		if (crew_left)
+		if (pPSD->crew_left)
 		{
 			SIZE index = GetFrameIndex (LanderFrame[0]);
 			BATTLE_INPUT_STATE InputState = 0;
@@ -2439,6 +2472,7 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 			TimeOutClock = Now + CLOCK_FRAME_RATE;
 		}
 	}
+
 
 	SleepThreadUntil (pMS->NextTime);
 	// NOTE: The rate is not stabilized
@@ -2540,8 +2574,6 @@ LoadLanderData (void)
 			CaptureDrawable (LoadGraphic (LANDER_LAUNCH_MASK_PMAP_ANIM));
 	LanderFrame[6] =
 			CaptureDrawable (LoadGraphic (LANDER_RETURN_MASK_PMAP_ANIM));
-	LanderFrame[7] =
-			CaptureDrawable (LoadGraphic (LANDER_PC_MASK_PMAP_ANIM));
 
 	LanderUpgradesFlag = 0;
 	
@@ -2578,6 +2610,9 @@ ReturnToOrbit (void)
 		SetTransitionSource (&r);
 		BatchGraphics ();
 
+		if (optLanderView == 2)
+			RepairSISBorder ();
+
 		if (optLanderView == 3)
 		{
 			DrawSISFrame ();
@@ -2585,8 +2620,6 @@ ReturnToOrbit (void)
 			DrawMineralHelpers ();
 			DrawMenuStateStrings (PM_MIN_SCAN, DISPATCH_SHUTTLE);
 		}
-		else if (optLanderView == 2)
-			RepairSISBorder ();
 
 		DrawStarBackGround ();
 		DrawDefaultPlanetSphere ();
@@ -2597,25 +2630,15 @@ ReturnToOrbit (void)
 	}
 	else
 	{
-		RECT b;
+		InitLanderUI (0, OPT_PC, FALSE);
 		OldContext = SetContext (RadarContext);
-		GetContextClipRect (&r);
-		b = r;
-
-		SetTransitionSource (&r);
-
-		b.corner.x = b.corner.y = 0;
 
 		BatchGraphics ();
-		ClearDrawable ();// TODO: color this frame smh
-
-		DrawRadarArea ();
-
-		if (optLanderView)
-			ScreenTransition (optScrTrans, &r);
+		ClearDrawable ();
+		DrawRadarBorder ();
 
 		RedrawSurfaceScan (NULL);
-		UnbatchGraphics ();
+		UnbatchGraphics ();		
 	}
 
 	SetContext (OldContext);
@@ -2641,32 +2664,21 @@ LandingTakeoffSequence (LanderInputState *inputState, BOOLEAN landing)
 {
 // We cannot solve a quadratic equation in a macro, so use a sensible max
 #define MAX_OFFSETS  20
-#define MAX_OFFSETS_HD 400 
 // RES_SCALE (10) to clear the lander off of the screen
-#define DISTANCE_COVERED  (MapSurface.height / 2 + RES_SCALE (10))
+#define DISTANCE_COVERED RES_DESCALE (MapSurface.height / 2 + RES_SCALE (10))
 	int landingOfs[MAX_OFFSETS];
 	int start;
 	int end;
 	int delta;
 	int index;
-	int max_offsets; 
-	int landingOfsHD[MAX_OFFSETS_HD];
 
 	// Produce smooth acceleration deltas from a simple 1..x progression
 	delta = 0;
-	// JMS_GFX: In HD graphics we run out of default offsets. -> Use larger
-	// offset value.
-	max_offsets = RES_BOOL (MAX_OFFSETS, MAX_OFFSETS_HD);
-
-	for (index = 0; index < max_offsets && delta < DISTANCE_COVERED;
+	for (index = 0; index < MAX_OFFSETS && delta < DISTANCE_COVERED;
 			++index)
 	{
 		delta += index + 1;
-		
-		if (IS_HD)
-			landingOfsHD[index] = -delta;
-		else
-			landingOfs[index] = -delta;
+		landingOfs[index] = -RES_SCALE (delta);
 	}
 	assert (delta >= DISTANCE_COVERED && "Increase MAX_OFFSETS!");
 
@@ -2688,13 +2700,8 @@ LandingTakeoffSequence (LanderInputState *inputState, BOOLEAN landing)
 
 	// Draw the landing/takeoff lander positions
 	for (index = start; index != end; index += delta)
-	{
-		
-		if (IS_HD)
-			ScrollPlanetSide (0, 0, landingOfsHD[index]);
-		else
-			ScrollPlanetSide (0, 0, landingOfs[index]);
-
+	{		
+		ScrollPlanetSide (0, 0, landingOfs[index]);
 		SleepThreadUntil (inputState->NextTime);
 		inputState->NextTime += PLANET_SIDE_RATE;
 	}
@@ -2709,9 +2716,9 @@ LandingTakeoffSequence (LanderInputState *inputState, BOOLEAN landing)
 void
 SetLanderTakeoff (void)
 {
-	assert (planetSideDesc != NULL);
-	if (planetSideDesc)
-		planetSideDesc->InTransit = TRUE;
+	assert (pPSD != NULL);
+	if (pPSD)
+		pPSD->InTransit = TRUE;
 }
 
 //Kills the passed amount of crew.Turns off lander collision
@@ -2725,9 +2732,9 @@ KillLanderCrewSeq (COUNT numKilled, BOOLEAN extraSFX)
 	TimeCount timeout;
 	COUNT gfx_batching = GetBatchCount ();
 
-	if (damage_ticks > crew_left)
+	if (damage_ticks > pPSD->crew_left)
 	{// do not kill more than we currently have
-		damage_ticks = crew_left;
+		damage_ticks = pPSD->crew_left;
 	}
 
 	// We cannot kill anyone at all if god mode enabled
@@ -2762,13 +2769,17 @@ KillLanderCrewSeq (COUNT numKilled, BOOLEAN extraSFX)
 		}
 
 		if (!damage_ticks)
-			damage_index = 0;
+			pPSD->damage_index = 0;
 		else
-			damage_index = (TFB_Random () % 5) + 2;
+			pPSD->damage_index = (TFB_Random () % 5) + 2;
 
-		ScrollPlanetSide (0, 0, ON_THE_GROUND);
-		SleepThreadUntil (timeout);
-		timeout = GetTimeCounter () + PLANET_SIDE_RATE;
+		if (pPSD->crew_left)
+		{// if we died here - pass the control to main loop to 
+		 // handle explosion correctly
+			ScrollPlanetSide (0, 0, ON_THE_GROUND);
+			SleepThreadUntil (timeout);
+			timeout = GetTimeCounter () + PLANET_SIDE_RATE;
+		}		
 	}
 
 	lander_flags &= ~NO_COLLISION;
@@ -2776,7 +2787,7 @@ KillLanderCrewSeq (COUNT numKilled, BOOLEAN extraSFX)
 	if (gfx_batching)// Restore batching
 		BatchGraphics ();
 
-	return crew_left > 0;
+	return pPSD->crew_left > 0;
 }
 
 // Maps a temperature to a(0 - 7) hazard rating.
@@ -2831,7 +2842,10 @@ PlanetSide (POINT planetLoc)
 	SIZE index;
 	LanderInputState landerInputState;
 	PLANETSIDE_DESC PSD;
-
+	BYTE textColors[NUM_TEXT_FRAMES << 2] = LANDER_TEXT_COLOR_TABLE;
+	BYTE damageColors[NUM_DAMAGE_COLORS] = LANDER_DAMAGE_COLOR_TABLE;
+	BYTE shieldColors[NUM_SHIELD_COLORS] = LANDER_SHIELD_COLOR_TABLE;
+	
 	DirJoyActive = TRUE;
 
 	memset (&PSD, 0, sizeof (PSD));
@@ -2854,36 +2868,30 @@ PlanetSide (POINT planetLoc)
 	if (PSD.ElementLevel < PSD.MaxElementLevel)
 		PSD.MaxElementLevel = PSD.ElementLevel;
 	PSD.ElementLevel = 0;
+	PSD.PopupCount = 0;
+	PSD.CurrElement = NULL;
 
-	PSD.MineralText[0].align = ALIGN_CENTER;
-	PSD.MineralText[0].pStr = PSD.AmountBuf;
-	PSD.MineralText[1] = PSD.MineralText[0];
-	PSD.MineralText[2] = PSD.MineralText[1];
-
-	PSD.ColorCycle[0] = BUILD_COLOR (MAKE_RGB15 (0x1F, 0x03, 0x00), 0x7F);
-	PSD.ColorCycle[1] = BUILD_COLOR (MAKE_RGB15 (0x1F, 0x0A, 0x00), 0x7D);
-	PSD.ColorCycle[2] = BUILD_COLOR (MAKE_RGB15 (0x1F, 0x11, 0x00), 0x7B);
-	PSD.ColorCycle[3] = BUILD_COLOR (MAKE_RGB15 (0x1F, 0x1F, 0x00), 0x71);
-	for (index = 4; index < (NUM_TEXT_FRAMES >> 1) - 4; ++index)
+	for (index = 0; index < 3; index++)
 	{
-		PSD.ColorCycle[index] =
-				BUILD_COLOR (MAKE_RGB15 (0x1F, 0x1F, 0x1F), 0x0F);
+		PSD.MineralText[index].ElemPtr = NULL;
+		PSD.MineralText[index].Text[0].align = ALIGN_CENTER;
+		PSD.MineralText[index].Text[0].pStr = PSD.MineralText[index].AmountBuf;
+		PSD.MineralText[index].Text[1] = PSD.MineralText[index].Text[0];
+		PSD.MineralText[index].Text[2] = PSD.MineralText[index].Text[1];
 	}
-	PSD.ColorCycle[(NUM_TEXT_FRAMES >> 1) - 4] =
-			BUILD_COLOR (MAKE_RGB15 (0x1F, 0x1F, 0x00), 0x71);
-	PSD.ColorCycle[(NUM_TEXT_FRAMES >> 1) - 3] =
-			BUILD_COLOR (MAKE_RGB15 (0x1F, 0x11, 0x00), 0x7B);
-	PSD.ColorCycle[(NUM_TEXT_FRAMES >> 1) - 2] =
-			BUILD_COLOR (MAKE_RGB15 (0x1F, 0x0A, 0x00), 0x7D);
-	PSD.ColorCycle[(NUM_TEXT_FRAMES >> 1) - 1] =
-			BUILD_COLOR (MAKE_RGB15 (0x1F, 0x03, 0x00), 0x7F);
-	planetSideDesc = &PSD;
+
+	memcpy (PSD.TextColors, textColors, sizeof (PSD.TextColors));
+	memcpy (PSD.DamageColors, damageColors, sizeof (PSD.DamageColors));
+	memcpy (PSD.ShieldColors, shieldColors, sizeof (PSD.ShieldColors));
+	
+	pPSD = &PSD;
 	
 	index = NORMALIZE_FACING (TFB_Random ());
 	LanderFrame[0] = SetAbsFrameIndex (LanderFrame[0], index);
-	crew_left = 0;
-	damage_index = 0;
-	explosion_index = 0;
+	PSD.crew_left = 0;
+	PSD.damage_index = 0;
+	PSD.shield_hit = 0;
+	PSD.explosion_index = EXPLOSION_WAIT_FRAMES + EXPLOSION_LIFE * 3;
 
 	AnimateLanderWarmup ();
 	AnimateLaunch (LanderFrame[5], TRUE);
@@ -2902,7 +2910,7 @@ PlanetSide (POINT planetLoc)
 
 	if (!(GLOBAL (CurrentActivity) & CHECK_ABORT))
 	{
-		if (crew_left == 0)
+		if (PSD.crew_left == 0)
 		{
 			--GLOBAL_SIS (NumLanders);
 			if (!optSubmenu)
@@ -2923,11 +2931,11 @@ PlanetSide (POINT planetLoc)
 
 			AnimateLaunch (LanderFrame[6], FALSE);
 			if (!optSubmenu)
-				DeltaSISGauges (crew_left, 0, 0);
+				DeltaSISGauges (PSD.crew_left, 0, 0);
 			else
 			{// Get the crew from landers back but not draw anything
 				COUNT CrewCapacity = GetCrewPodCapacity ();
-				GLOBAL_SIS(CrewEnlisted) += crew_left;
+				GLOBAL_SIS(CrewEnlisted) += PSD.crew_left;
 				if (GLOBAL_SIS(CrewEnlisted) > CrewCapacity)
 					GLOBAL_SIS(CrewEnlisted) = CrewCapacity;
 			}
@@ -2947,15 +2955,15 @@ PlanetSide (POINT planetLoc)
 
 			GLOBAL_SIS (TotalBioMass) += PSD.BiologicalLevel;
 
-			if (optLanderView == 0)
+			if (!optLanderView)
 			{
 				ReturnToOrbit ();
-				InitPCLander (FALSE);
+				InitLanderUI (0, OPT_PC, FALSE);
 			}
 		}
 	}
 
-	planetSideDesc = NULL;
+	pPSD = NULL;
 
 	{
 		HELEMENT hElement, hNextElement;
@@ -2998,15 +3006,13 @@ DrawMinDatText (void)
 			!strlen (GAME_STRING (STATUS_STRING_BASE + 21)))
 		return;
 
-	OldColor = SetContextForeGroundColor (BLACK_COLOR);
 	rect.corner.x = RES_SCALE (5);
 	rect.corner.y = RADAR_HEIGHT - RES_SCALE (7);
 	rect.extent.width = RES_SCALE (46);
 	rect.extent.height = RES_SCALE (6);
-	DrawFilledRectangle (&rect);
 
 	OldFont = SetContextFont (TinyFontBold);
-	SetContextForeGroundColor (LAND_STAT_MIN_COLOR);
+	OldColor = SetContextForeGroundColor (LAND_STAT_MIN_COLOR);
 	text.align = ALIGN_LEFT;
 	text.baseline.x = rect.corner.x + RES_SCALE (1);
 	text.baseline.y = rect.corner.y + rect.extent.height;
@@ -3027,195 +3033,238 @@ DrawMinDatText (void)
 	SetContextForeGroundColor (OldColor);
 }
 
-void
-InitLander (BYTE LanderFlags)
+CONTEXT
+CreatePCLanderContext (void)
 {
+	CONTEXT oldContext;
+	CONTEXT context;
 	RECT r;
 
-	LanderContext = RadarContext;
-	SetContext (LanderContext);
-	BatchGraphics ();
-	
-	r.corner.x = 0;
-	r.corner.y = 0;
-	r.extent.width = RADAR_WIDTH;
-	r.extent.height = RADAR_HEIGHT;
-	SetContextForeGroundColor (BLACK_COLOR);
-	DrawFilledRectangle (&r);
+	// PCLanderContext rect is relative to SpaceContext
+	oldContext = SetContext (SpaceContext);
+	GetContextClipRect (&r);
 
-	crew_x_offs = RES_SCALE (11);
-	crew_y_offs = RES_SCALE (35);
-	num_crew_rows = 2;
-	num_crew_cols = 6;
+	context = CreateContext ("PCLanderContext");
+	SetContext (context);
+	SetContextFGFrame (Screen);
+	r.corner.x += (r.extent.width - MAP_WIDTH)
+			+ (SAFE_X * 2 + SAFE_NUM_SCL (1));
+	r.corner.y += r.extent.height - MAP_HEIGHT;
+	r.extent.width = RES_SCALE (UQM_MAP_WIDTH - SC2_MAP_WIDTH) - SIS_ORG_X
+			+ SAFE_POS (1);
+	r.extent.height = MAP_HEIGHT;
+	SetContextClipRect (&r);
+
+	SetContext (oldContext);
+
+	return context;
+}
+
+CONTEXT
+GetPCLanderContext ()
+{
+	if (!PCLanderContext)
+	{
+		PCLanderContext = CreatePCLanderContext ();
+	}
+
+	return PCLanderContext;
+}
+
+void
+DestroyPCLanderContext (void)
+{
+	if (PCLanderContext)
+	{
+		DestroyContext (PCLanderContext);
+		PCLanderContext = NULL;
+	}
+}
+
+void
+InitLanderUI (BYTE LanderFlags, BYTE Platform, BOOLEAN Blank)
+{
+	RECT r;
+	COUNT bars, scrounged;
+
+	if (!LanderFlags)
+	{
+		LanderFlags = GET_GAME_STATE (LANDER_SHIELDS) |
+				GET_GAME_STATE (IMPROVED_LANDER_CARGO) << IMPROVED_CARGO;
+	}
+
+	if (Platform == OPT_3DO)
+	{
+		LanderContext = RadarContext;
+		landerUIPoints[0] = MAKE_POINT (RES_SCALE (28), RES_SCALE (12));
+		landerUIPoints[1] = MAKE_POINT (RES_SCALE (11), RES_SCALE (35));
+		landerUIPoints[2] = MAKE_POINT (RES_SCALE (7), RES_SCALE (5));
+		landerUIPoints[3] = MAKE_POINT (RES_SCALE (40), RES_SCALE (5));
+
+		num_crew_rows = 2;
+		num_crew_cols = 6;
+
+		bars = 50;
+		scrounged = 50;
+	}
+	else if (Platform == OPT_PC)
+	{
+		LanderContext = GetPCLanderContext (NULL);
+		landerUIPoints[0] = MAKE_POINT (RES_SCALE (13), RES_SCALE (10));
+		landerUIPoints[1] = MAKE_POINT (RES_SCALE (6), RES_SCALE (39));
+		landerUIPoints[2] = MAKE_POINT (RES_SCALE (4), RES_SCALE (45));
+		landerUIPoints[3] = MAKE_POINT (RES_SCALE (14), RES_SCALE (45));
+
+		num_crew_rows = 4;
+		num_crew_cols = 3;
+
+		bars = 65;
+		scrounged = 64;
+	}
+	else
+	{
+		log_add (log_Warning, "ERROR: InitLanderUI "
+			"unsupported Platform ID (%d)", (int)Platform);
+		return;
+	}
+
+	SetContext (LanderContext);	
+	GetContextClipRect (&r);
+	//r.corner = MAKE_POINT (0, 0);
+	SetContextBackGroundColor (BLACK_COLOR);
+	BatchGraphics ();
+	ClearDrawable ();
+
+	if (Blank)
+	{
+		UnbatchGraphics ();
+		return;
+	}	
 	
 	if (GLOBAL_SIS (NumLanders) || LanderFlags)
 	{
-		BYTE ShieldFlags, capacity_shift;
-		COUNT free_space;
+		BYTE capacity_shift = 0;
 		STAMP s;
+		COUNT crewCount;
+		BYTE anchorIndex = ANGLE_TO_FACING (FULL_CIRCLE) << 1;
+		COUNT free_space = GetStorageBayCapacity () 
+				- GLOBAL_SIS (TotalElementMass);
 
-		s.origin.x = 0; /* set up powered-down lander */
-		s.origin.y = 0;
+		s.origin = landerUIPoints[0]; /* set up powered-down lander */
 
-		s.frame = SetAbsFrameIndex (LanderFrame[0], 32);
-
+		s.frame = SetAbsFrameIndex (LanderFrame[0], anchorIndex);
 		DrawStamp (&s);
-		DrawMinDatText ();
-		if (LanderFlags == 0)
+
+		for (crewCount = 0; crewCount < NUM_LANDER_CREW; crewCount++)
 		{
-			ShieldFlags = GET_GAME_STATE (LANDER_SHIELDS);
-			capacity_shift = GET_GAME_STATE (IMPROVED_LANDER_CARGO);
-			DrawMineralHelpers ();
+			if (GLOBAL_SIS (CrewEnlisted) > crewCount && 
+					(LanderFlags & OVERRIDE_LANDER_FLAGS))
+				DrawCrewmanIcon (LANDERSEAT_ALIVE, crewCount);
+			else
+				DrawCrewmanIcon (LANDERSEAT_EMPTY, crewCount);
 		}
-		else
+
+		if (LanderFlags & OVERRIDE_LANDER_FLAGS)
 		{
-			ShieldFlags = (unsigned char)(LanderFlags &
-					((1 << EARTHQUAKE_DISASTER)
-					| (1 << BIOLOGICAL_DISASTER)
-					| (1 << LIGHTNING_DISASTER)
-					| (1 << LAVASPOT_DISASTER)));
-			s.frame = IncFrameIndex (s.frame);
+			s.frame = SetAbsFrameIndex (s.frame, anchorIndex + 
+					WINDSCREEN_OFFSET);
 			DrawStamp (&s);
-			if (LanderFlags & (1 << (4 + 0)))
-				s.frame = SetAbsFrameIndex (s.frame, 57);
+
+			s.frame = SetAbsFrameIndex (s.frame, anchorIndex + 
+					WEAPON_OFFSET);
+			if (LanderFlags & (1 << IMPROVED_SHOT))
+				s.frame = IncFrameIndex (s.frame);			
+			DrawStamp (&s);
+
+			s.frame = SetAbsFrameIndex (s.frame, anchorIndex + 
+					THRUSTER_OFFSET);
+			if (LanderFlags & (1 << IMPROVED_SPEED))
+				s.frame = IncFrameIndex (IncFrameIndex (s.frame));
 			else
 			{
-				s.frame = SetAbsFrameIndex (s.frame,
-						(ANGLE_TO_FACING (FULL_CIRCLE) << 1) + 3);
 				DrawStamp (&s);
 				s.frame = IncFrameIndex (s.frame);
 			}
 			DrawStamp (&s);
-			if (!(LanderFlags & (1 << (4 + 1))))
-				capacity_shift = 0;
-			else
+
+			if (LanderFlags & (1 << IMPROVED_CARGO))
 			{
-				capacity_shift = 1;
-				s.frame = SetAbsFrameIndex (s.frame, 59);
+				s.frame = SetAbsFrameIndex (s.frame, anchorIndex +
+						CARGO_OFFSET);
 				DrawStamp (&s);
 			}
-			if (LanderFlags & (1 << (4 + 2)))
-				s.frame = SetAbsFrameIndex (s.frame, 58);
-			else
-				s.frame = SetAbsFrameIndex (s.frame,
-						(ANGLE_TO_FACING (FULL_CIRCLE) << 1) + 2);
-			DrawStamp (&s);
 		}
 
-		free_space = GetStorageBayCapacity ()
-				- GLOBAL_SIS (TotalElementMass);
+		capacity_shift = (LanderFlags >> IMPROVED_CARGO) & 1;
+
+		s.frame = SetAbsFrameIndex (s.frame, anchorIndex + GAUGE_OFFSET +
+				(Platform == OPT_PC ? 2 : 0));
+		s.origin = MAKE_POINT (RES_SCALE (1), RES_SCALE (1));
+
+		DrawStamp (&s);
+
+		s.frame = IncFrameIndex (s.frame);
+		s.origin = MAKE_POINT (r.extent.width - RES_SCALE (1) - 
+				GetFrameWidth (s.frame), RES_SCALE (1));
+
+		DrawStamp (&s);
+
 		if ((int)free_space < (int)(MAX_SCROUNGED << capacity_shift))
 		{
-			r.corner.x = RES_SCALE (1);
-			r.extent.width = RES_SCALE (4);
-			r.extent.height =
-					RES_SCALE (MAX_HOLD_BARS
-						- ((free_space >> capacity_shift)
-						* MAX_HOLD_BARS / MAX_SCROUNGED) + 2);
+			RECT blackOut;
+			COUNT i, barHeight;
+
+			barHeight = RES_SCALE (bars - ((free_space >> capacity_shift) * 
+						bars / scrounged));
+
+			if (barHeight == RES_SCALE (bars))
+				barHeight = GetFrameHeight (s.frame);
+
+			blackOut.corner = MAKE_POINT (RES_SCALE (1), RES_SCALE (1));
+			blackOut.extent.width = GetFrameWidth (s.frame);
+			blackOut.extent.height = barHeight;
 			SetContextForeGroundColor (BLACK_COLOR);
-			DrawFilledRectangle (&r);
+			DrawFilledRectangle (&blackOut);
+
+			if (Platform == OPT_PC)
+			{
+				blackOut.extent = MAKE_EXTENT (RES_SCALE (1), RES_SCALE (1));
+				SetContextForeGroundColor (GetColorMapColor (0x01, 0x20));
+
+				for (i = 0; i < barHeight; i += RES_SCALE (2))
+				{
+					DrawFilledRectangle (&blackOut);
+					blackOut.corner.y += RES_SCALE (2);
+				}
+			}
 		}
 
-		s.frame = SetAbsFrameIndex (s.frame, 37);
-		if (ShieldFlags & (1 << EARTHQUAKE_DISASTER))
+		if (Platform == OPT_3DO)
+			DrawMinDatText ();
+
+		s.origin = landerUIPoints[2];
+		s.frame = SetAbsFrameIndex (s.frame, anchorIndex + SHIELD_OFFSET);
+		if (LanderFlags & (1 << EARTHQUAKE_DISASTER))
 			DrawStamp (&s);
+		s.origin.y += GetFrameHeight (s.frame) + RES_SCALE (3 - Platform);
 		s.frame = IncFrameIndex (s.frame);
-		if (ShieldFlags & (1 << BIOLOGICAL_DISASTER))
+		if (LanderFlags & (1 << BIOLOGICAL_DISASTER))
 			DrawStamp (&s);
+		s.origin = landerUIPoints[3];
 		s.frame = IncFrameIndex (s.frame);
-		if (ShieldFlags & (1 << LIGHTNING_DISASTER))
+		if (LanderFlags & (1 << LIGHTNING_DISASTER))
 			DrawStamp (&s);
+		s.origin.y += GetFrameHeight(s.frame) + RES_SCALE (3 - Platform);
 		s.frame = IncFrameIndex (s.frame);
-		if (ShieldFlags & (1 << LAVASPOT_DISASTER))
+		if (LanderFlags & (1 << LAVASPOT_DISASTER))
 			DrawStamp (&s);
 	}
 
 	UnbatchGraphics ();
 }
 
-void
-InitPCLander (BOOLEAN Loading)
+BOOLEAN
+IsPlanetSideActive ()
 {
-	RECT r;
-
-	LanderContext = GetPCLanderContext (NULL);
-	SetContext (LanderContext);
-
-	GetContextClipRect (&r);
-	r.corner = MAKE_POINT (0, 0);
-	SetContextForeGroundColor (BLACK_COLOR);
-
-	crew_x_offs = RES_SCALE (6);
-	crew_y_offs = RES_SCALE (39);
-	num_crew_rows = 4;
-	num_crew_cols = 3;
-
-	BatchGraphics ();
-
-	DrawFilledRectangle (&r);
-
-	if (GLOBAL_SIS (NumLanders) && !Loading
-		&& !(pSolarSysState->pOrbitalDesc->data_index & PLANET_SHIELDED)
-		&& !(pSolarSysState->pOrbitalDesc->data_index >= FIRST_GAS_GIANT
-		&& pSolarSysState->pOrbitalDesc->data_index <= LAST_GAS_GIANT))
-	{	// Do not draw lander graphics if it's impossible to land (shielded
-		// and gas giant) This mimics PC behaviour.
-		BYTE ShieldFlags, capacity_shift;
-		COUNT free_space;
-		STAMP s;
-
-		s.frame = SetAbsFrameIndex (LanderFrame[7], 32);
-		s.origin = MAKE_POINT (0, 0);
-		DrawStamp (&s);
-
-		ShieldFlags = GET_GAME_STATE (LANDER_SHIELDS);
-		capacity_shift = GET_GAME_STATE (IMPROVED_LANDER_CARGO);
-
-		free_space = GetStorageBayCapacity ()
-				- GLOBAL_SIS (TotalElementMass);
-		if ((int)free_space < (int)(MAX_SCROUNGED << capacity_shift))
-		{
-			COUNT i, inc;
-
-			inc = MAX_HOLD_BARS - ((free_space >> capacity_shift)
-					* MAX_HOLD_BARS / MAX_SCROUNGED) + 1;
-
-			r.corner = MAKE_POINT (RES_SCALE (1), 0);
-			r.extent = MAKE_EXTENT (RES_SCALE (2), RES_SCALE (inc));
-			SetContextForeGroundColor (BLACK_COLOR);
-			DrawFilledRectangle (&r);
-
-			r.extent = MAKE_EXTENT (RES_SCALE (1), RES_SCALE (1));
-
-			for (i = 0; i < inc; i++)
-			{
-				if (i % 2 == 0)
-				{	// Draw grey boxes every 2nd iteration
-					r.corner.y += RES_SCALE (1);
-					SetContextForeGroundColor (VDKGRAY_COLOR);
-					DrawFilledRectangle (&r);
-					r.corner.x += RES_SCALE (1);
-					SetContextForeGroundColor (BLACK_COLOR);
-					DrawFilledRectangle (&r);
-					r.corner.x -= RES_SCALE (1);
-					r.corner.y += RES_SCALE (1);
-				}
-			}
-		}
-
-		s.frame = SetAbsFrameIndex (s.frame, 37);
-		if (ShieldFlags & (1 << EARTHQUAKE_DISASTER))
-			DrawStamp (&s);
-		s.frame = IncFrameIndex (s.frame);
-		if (ShieldFlags & (1 << BIOLOGICAL_DISASTER))
-			DrawStamp (&s);
-		s.frame = IncFrameIndex (s.frame);
-		if (ShieldFlags & (1 << LIGHTNING_DISASTER))
-			DrawStamp (&s);
-		s.frame = IncFrameIndex (s.frame);
-		if (ShieldFlags & (1 << LAVASPOT_DISASTER))
-			DrawStamp (&s);
-	}
-
-	UnbatchGraphics ();
+	return pPSD != NULL;
 }

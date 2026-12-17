@@ -530,7 +530,7 @@ DrawStatusMessage (const UNICODE *pStr)
 	UNICODE buf[128];
 	CONTEXT OldContext;
 
-	if (DIF_HARD && optLanderView == 3 && planetSideDesc != NULL)
+	if (DIF_HARD && optLanderView == 3 && IsPlanetSideActive ())
 	{
 		if (pStr != NULL && strcmp (pStr, "FARTS") == 0)
 			pStr = NULL;

@@ -1376,7 +1376,8 @@ DrawSavegameSummary (PICK_GAME_STATE *pickState, COUNT gameIndex)
 			r.extent = OldRect.extent;
 			SetContextClipRect (&r);
 			// draw the lander with upgrades
-			InitLander (pSD->Flags | OVERRIDE_LANDER_FLAGS);
+			InitLanderUI (pSD->Flags | OVERRIDE_LANDER_FLAGS, OPT_3DO, 
+					FALSE);
 			SetContextClipRect (&OldRect);
 			SetContext (SpaceContext);
 

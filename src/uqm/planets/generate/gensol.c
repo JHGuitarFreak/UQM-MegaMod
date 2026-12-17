@@ -519,6 +519,11 @@ GenerateSol_generateOrbital (SOLARSYS_STATE *solarSys, PLANET_DESC *world)
 				solarSys->SysInfo.PlanetInfo.ScanSeed[BIOLOGICAL_SCAN] =
 						rand_val;
 
+				if (EXTENDED)
+					solarSys->PlanetSideFrame[2] =
+							CaptureDrawable (
+							LoadGraphic (LIFEBOOM_MASK_PMAP_ANIM));
+
 				if (!GET_GAME_STATE (MOONBASE_DESTROYED))
 				{
 					LoadStdLanderFont (&solarSys->SysInfo.PlanetInfo);
