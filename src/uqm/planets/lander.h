@@ -34,13 +34,25 @@ extern "C" {
 #define MAG_SHIFT 2
 
 #define NUM_TEXT_FRAMES 32
+#define NUM_CREW_FRAMES 42
+#define NUM_DAMAGE_COLORS 7
+#define NUM_SHIELD_COLORS 24
 
+// Kruzen: this is by JHGF for node scatter option
 typedef struct
 {
 	BYTE NumNodesGrabbed;
 	BYTE NodeType[32];
 	COUNT NodeAmounts[32];
 } NODE_DATA;
+
+typedef struct
+{
+	COUNT NumFrames;
+	UNICODE AmountBuf[40];
+	ELEMENT *ElemPtr;
+	TEXT Text[3];
+} POPUP_TEXT;
 
 // XXX: This is a private type now. Move it to lander.c?
 //   We may also want to merge it with LanderInputState.
@@ -55,11 +67,20 @@ typedef struct
 	COUNT BiologicalLevel;
 	COUNT ElementAmounts[NUM_ELEMENT_CATEGORIES];
 
-	COUNT NumFrames;
-	UNICODE AmountBuf[40];
-	TEXT MineralText[3];
+	BYTE PopupCount;
+	ELEMENT *CurrElement;
+	POPUP_TEXT MineralText[3];
 
-	Color ColorCycle[NUM_TEXT_FRAMES >> 1];
+	BYTE TextColors[NUM_TEXT_FRAMES << 2];
+	BYTE DamageColors[NUM_DAMAGE_COLORS];
+	BYTE ShieldColors[NUM_SHIELD_COLORS];
+
+	BYTE crew_left;
+	BYTE damage_index; // number of lander damage frames left
+	BYTE shield_hit; // which shield was hit, assuming it helped
+	BYTE explosion_index; // lander explosion progression. 
+						  // Semantics are similar to an
+						  // inverse of ELEMENT.life_span
 
 	BYTE TectonicsChance;
 	BYTE WeatherChance;
@@ -85,13 +106,21 @@ extern bool KillLanderCrewSeq (COUNT numKilled, BOOLEAN extraSFX);
 
 extern unsigned GetThermalHazardRating (int temp);
 
-extern PLANETSIDE_DESC *planetSideDesc;
+extern BOOLEAN IsPlanetSideActive ();
 
 // ELEMENT.playerNr constants
 enum
 {
 	PS_HUMAN_PLAYER,
 	PS_NON_PLAYER,
+};
+
+// Lander seat states
+enum
+{
+	LANDERSEAT_EMPTY,
+	LANDERSEAT_ALIVE,
+	LANDERSEAT_DEAD
 };
 
 #if defined(__cplusplus)

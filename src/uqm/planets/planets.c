@@ -278,7 +278,7 @@ DrawPlanetSurfaceBorder (void)
 	r.extent.height = RES_SCALE (1);
 	DrawFilledRectangle (&r);
 
-	if (isPC (optSuperPC))
+	if (optLanderView == 0)
 	{
 		r.corner.x = RES_SCALE (UQM_MAP_WIDTH - SC2_MAP_WIDTH)
 				- SIS_ORG_X + RES_SCALE (1) + SAFE_POS (1);
@@ -387,7 +387,7 @@ DrawOrbitMapGraphic (void)
 		s.origin.x = -SAFE_X;
 		s.origin.y = 0;
 
-		if (isPC (optSuperPC))
+		if (optLanderView == 0)
 		{
 			s.origin.x -=
 				RES_SCALE (((UQM_MAP_WIDTH - SC2_MAP_WIDTH) / 2)
@@ -463,8 +463,8 @@ DrawOrbitalDisplay (DRAW_ORBITAL_MODE Mode)
 	{
 		DrawOrbitMapGraphic ();
 
-		if (isPC (optSuperPC))
-			InitPCLander (TRUE);
+		if (!optLanderView)
+			InitLanderUI (0, OPT_PC, TRUE);
 	}
 	else if (Mode == DRAW_ORBITAL_FULL)
 	{
@@ -483,8 +483,14 @@ DrawOrbitalDisplay (DRAW_ORBITAL_MODE Mode)
 	{
 		SetContext (GetScanContext (NULL));
 		DrawPlanet (0, BLACK_COLOR);
-		if (isPC (optSuperPC))
-			InitPCLander (FALSE);
+		if (!optLanderView)
+		{
+			PLANET_DESC *currPlanet = pSolarSysState->pOrbitalDesc;
+			BOOLEAN cantLand = currPlanet->data_index & PLANET_SHIELDED ||
+					((currPlanet->data_index >= FIRST_GAS_GIANT) &&
+						(currPlanet->data_index <= LAST_GAS_GIANT));
+			InitLanderUI (0, OPT_PC, cantLand);
+		}			
 	}
 
 	if (Mode != DRAW_ORBITAL_UPDATE)

@@ -989,7 +989,7 @@ PickPlanetSide (void)
 	memset (&MenuState, 0, sizeof MenuState);
 	MenuState.privData = &PickState;
 
-	if (is3DO (optSuperPC))
+	if (optLanderView)
 		ClearSISRect (CLEAR_SIS_RADAR);
 
 	SetContext (ScanContext);
@@ -1003,9 +1003,9 @@ PickPlanetSide (void)
 	setPlanetCursorLoc (planetLoc);
 	savePlanetLocationImage ();
 
-	if (is3DO (optSuperPC))
+	if (optLanderView)
 	{
-		InitLander (0);
+		InitLanderUI (0, OPT_3DO, FALSE);
 		DrawRadarBorder ();
 	}
 
@@ -1618,22 +1618,6 @@ generateBioNode (SOLARSYS_STATE *system, ELEMENT *NodeElementPtr,
 	COUNT i;
 	DWORD j;
 
-	if (DIF_HARD) {
-		CreatureData[EVIL_ONE].Attributes =
-				BEHAVIOR_HUNT | AWARENESS_HIGH | SPEED_SLOW |
-					DANGER_MONSTROUS;
-		CreatureData[EVIL_ONE].ValueAndHitPoints = MAKE_BYTE (5, 5);
-		// CreatureData[ZEX_BEAUTY].Attributes =
-		//		BEHAVIOR_HUNT | AWARENESS_HIGH | SPEED_FAST |
-		//			DANGER_MONSTROUS;
-		// CreatureData[ZEX_BEAUTY].ValueAndHitPoints = MAKE_BYTE(15, 30);
-	} else if (DIF_EASY) {
-		CreatureData[ZEX_BEAUTY].Attributes =
-				BEHAVIOR_HUNT | AWARENESS_LOW | SPEED_SLOW |
-					DANGER_MONSTROUS;
-		CreatureData[ZEX_BEAUTY].ValueAndHitPoints = MAKE_BYTE (15, 8);
-	}
-
 	// NOTE: TFB_Random() calls here are NOT part of the deterministic
 	// planet generation PRNG flow.
 	if (CreatureData[creatureType].Attributes & SPEED_MASK)
@@ -1675,6 +1659,55 @@ generateBioNode (SOLARSYS_STATE *system, ELEMENT *NodeElementPtr,
 			system->PlanetSideFrame[i + 3], (COUNT)TFB_Random ());
 }
 
+static void
+UpdateCreatureTable ()
+{
+	if (EXTENDED)
+		CreatureData[BRAINBOX_BULLDOZER].ValueAndHitPoints =
+			MAKE_BYTE (1, 2);
+	else
+		CreatureData[BRAINBOX_BULLDOZER].ValueAndHitPoints = 
+			MAKE_BYTE (0, 1);
+
+	if (DIF_HARD)
+	{
+		CreatureData[EVIL_ONE].Attributes =
+				BEHAVIOR_HUNT | AWARENESS_HIGH | SPEED_SLOW |
+					DANGER_MONSTROUS;
+		CreatureData[EVIL_ONE].ValueAndHitPoints = MAKE_BYTE (5, 5);
+		// CreatureData[ZEX_BEAUTY].Attributes =
+		//		BEHAVIOR_HUNT | AWARENESS_HIGH | SPEED_FAST |
+		//			DANGER_MONSTROUS;
+		// CreatureData[ZEX_BEAUTY].ValueAndHitPoints = MAKE_BYTE(15, 30);
+		CreatureData[ZEX_BEAUTY].Attributes =
+				BEHAVIOR_HUNT | AWARENESS_HIGH | SPEED_FAST |
+					DANGER_MONSTROUS;
+		CreatureData[ZEX_BEAUTY].ValueAndHitPoints = MAKE_BYTE (15, 15);
+	}
+	else if (DIF_EASY)
+	{
+		CreatureData[EVIL_ONE].Attributes =
+				SPEED_MOTIONLESS | DANGER_MONSTROUS;
+		CreatureData[EVIL_ONE].ValueAndHitPoints = MAKE_BYTE (1, 1);
+
+		CreatureData[ZEX_BEAUTY].Attributes =
+				BEHAVIOR_HUNT | AWARENESS_LOW | SPEED_SLOW |
+					DANGER_MONSTROUS;
+		CreatureData[ZEX_BEAUTY].ValueAndHitPoints = MAKE_BYTE (15, 8);
+	}
+	else
+	{
+		CreatureData[EVIL_ONE].Attributes =
+				SPEED_MOTIONLESS | DANGER_MONSTROUS;
+		CreatureData[EVIL_ONE].ValueAndHitPoints = MAKE_BYTE (1, 1);
+
+		CreatureData[ZEX_BEAUTY].Attributes =
+				BEHAVIOR_HUNT | AWARENESS_HIGH | SPEED_FAST |
+					DANGER_MONSTROUS;
+		CreatureData[ZEX_BEAUTY].ValueAndHitPoints = MAKE_BYTE (15, 15);
+	}
+}
+
 void
 GeneratePlanetSide (void)
 {
@@ -1689,6 +1722,8 @@ GeneratePlanetSide (void)
 		return;
 
 	memset (life_init_tab, 0, sizeof life_init_tab);
+
+	UpdateCreatureTable ();
 
 	for (scan = BIOLOGICAL_SCAN; scan >= MINERAL_SCAN; --scan)
 	{
