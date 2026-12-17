@@ -77,6 +77,7 @@ enum {
 	MOUSE_BTN_MIDDLE,
 	MOUSE_WHEEL_UP,
 	MOUSE_WHEEL_DOWN,
+	KEY_JOURNAL,
 	KEY_MENU_ANY, /* abstract char key */
 	NUM_MENU_KEYS
 };
@@ -211,6 +212,7 @@ void DoInput (void *pInputState, BOOLEAN resetInput);
 
 extern volatile BOOLEAN GamePaused;
 extern volatile BOOLEAN ExitRequested;
+extern volatile BOOLEAN JournalRequested;
 
 typedef struct joy_char joy_char_t;
 

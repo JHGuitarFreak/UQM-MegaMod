@@ -1392,6 +1392,9 @@
     <ClCompile Include="..\..\src\uqm\ipdisp.c">
       <Filter>Source Files\uqm</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\uqm\journal.c">
+      <Filter>Source Files\uqm</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\uqm\load.c">
       <Filter>Source Files\uqm</Filter>
     </ClCompile>
@@ -2914,6 +2917,9 @@
     </ClInclude>
     <ClInclude Include="..\..\src\uqm\imgui\uqm_imgui_strings.h">
       <Filter>Source Files\uqm\imgui %28uqm%29</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\uqm\journal.h">
+      <Filter>Source Files\uqm</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

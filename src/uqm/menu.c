@@ -35,6 +35,7 @@
 #include "libs/graphics/drawable.h"
 #include "libs/inplib.h"
 #include "sounds.h"
+#include "gameopt.h"
 
 static BYTE GetEndMenuState (BYTE BaseState);
 static BYTE GetBeginMenuState (BYTE BaseState);

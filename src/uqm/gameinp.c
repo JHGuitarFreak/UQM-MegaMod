@@ -40,6 +40,7 @@
 #include "gameopt.h"
 #include "libs/log/uqmlog.h"
 #include "imgui/uqm_imgui.h"
+#include "journal.h"
 
 #define ACCELERATION_INCREMENT (ONE_SECOND / 12)
 #define MENU_REPEAT_DELAY (ONE_SECOND >> 1)
@@ -74,6 +75,7 @@ volatile CONTROLLER_INPUT_STATE ImmediateInputState;
 volatile BOOLEAN ExitRequested;
 volatile BOOLEAN GamePaused;
 volatile BOOLEAN OnScreenKeyboardLocked;
+volatile BOOLEAN JournalRequested;
 
 static InputFrameCallback *inputCallback;
 
@@ -246,6 +248,9 @@ UpdateInputState (void)
 	if (ExitRequested)
 		ConfirmExit ();
 
+	if (JournalRequested)
+		Journal ();
+
 	CurrentInputState = ImmediateInputState;
 	OldInputState = CachedInputState;
 	CachedInputState = ImmediateInputState;
@@ -298,6 +303,9 @@ UpdateInputState (void)
 
 	if (optAutoButtons && !InSetupMenu)
 		ControllerTypeSwitcher ();
+
+	if (PulsedInputState.menu[KEY_JOURNAL])
+		JournalRequested = TRUE;
 
 #if defined(DEBUG) || defined(USE_DEBUG_KEY)
 	if (PulsedInputState.menu[KEY_DEBUG])

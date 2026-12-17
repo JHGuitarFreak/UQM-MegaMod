@@ -101,6 +101,7 @@ const char *menu_res_names[] = {
 	"mouse_middle",
 	"mouse_wheel_up",
 	"mouse_wheel_down",
+	"journal",
 	NULL
 };
 
