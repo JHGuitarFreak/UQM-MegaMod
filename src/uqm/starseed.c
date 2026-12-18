@@ -71,30 +71,6 @@ static PORTAL_LOCATION portalmap_array[NUM_HYPER_VORTICES + 1] =
 			{ {    0,    0 }, { ARILOU_HOME_X,     ARILOU_HOME_Y     }, NULL }
 	};
 
-#define WARPATH_X(a, d) \
-	(warpoint.x + (d) * (plotmap[home].star_pt.x - (a).x) / sqrt \
-	((plotmap[home].star_pt.x - (a).x) * (plotmap[home].star_pt.x - (a).x) + \
-	(plotmap[home].star_pt.y - (a).y) * (plotmap[home].star_pt.y - (a).y)))
-#define WARPATH_Y(a, d) \
-	(warpoint.y + (d) * (plotmap[home].star_pt.y - (a).y) / sqrt \
-	((plotmap[home].star_pt.x - (a).x) * (plotmap[home].star_pt.x - (a).x) + \
-	(plotmap[home].star_pt.y - (a).y) * (plotmap[home].star_pt.y - (a).y)))
-
-#define TOWARD_X(a) \
-	((plotmap[home].star_pt.x < plotmap[(a)].star_pt.x) ? 1 : -1)
-#define TOWARD_Y(a) \
-	((plotmap[home].star_pt.y < plotmap[(a)].star_pt.y) ? 1 : -1)
-#define AWAY_X(a) \
-	((plotmap[home].star_pt.x > plotmap[(a)].star_pt.x) ? 1 : -1)
-#define AWAY_Y(a) \
-	((plotmap[home].star_pt.y > plotmap[(a)].star_pt.y) ? 1 : -1)
-
-#define HALF_X (rand_val_x % 2 ? 1 : -1)
-#define HALF_Y (rand_val_y % 2 ? 1 : -1)
-
-#define FIFTH_X ((rand_val_x * rand_val_y) % 10 ? 1 : -1)
-#define FIFTH_Y ((rand_val_x + rand_val_y) % 5 ? 1 : -1)
-
 static SPECIES_ID ship[] =
 	{
 			CHMMR_ID, ORZ_ID, UTWIG_ID, YEHAT_ID,                  // Capital
@@ -2109,7 +2085,7 @@ SeedFleet (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap)
 		return;
 	if (!FleetPtr || !plotmap)
 	{
-		fprintf(stderr, "SeedFleet called with NULL PTR(s).\n");
+		log_add (log_Debug, "SeedFleet called with NULL PTR(s).\n");
 		return;
 	}
 	FleetPtr->known_loc = SeedFleetLocation (FleetPtr, plotmap,
@@ -2117,10 +2093,69 @@ SeedFleet (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap)
 	return;
 }
 
+static POINT
+JitWarpath (PLOT_LOCATION *plotmap, COUNT home, POINT warpoint, COORD dist)
+{
+	POINT pt;
+	COORD dx = plotmap[home].star_pt.x - warpoint.x;
+	COORD dy = plotmap[home].star_pt.y - warpoint.y;
+	DWORD sq_dist = (dx * dx) + (dy * dy);
+
+	pt.x = warpoint.x + dist * dx / sqrt (sq_dist);
+	pt.y = warpoint.y + dist * dy / sqrt (sq_dist);
+	return pt;
+}
+
+
+static POINT
+JitToward (PLOT_LOCATION *plotmap, COUNT home, COUNT presence)
+{
+	POINT pt;
+
+	pt.x = (plotmap[home].star_pt.x < plotmap[presence].star_pt.x) ? 1 : -1;
+	pt.y = (plotmap[home].star_pt.y < plotmap[presence].star_pt.y) ? 1 : -1;
+
+	return pt;
+}
+
+static POINT
+JitAway (PLOT_LOCATION *plotmap, COUNT home, COUNT presence)
+{
+	POINT pt;
+
+	pt.x = (plotmap[home].star_pt.x > plotmap[presence].star_pt.x) ? 1 : -1;
+	pt.y = (plotmap[home].star_pt.y > plotmap[presence].star_pt.y) ? 1 : -1;
+
+	return pt;
+}
+
+static POINT
+JitHalf (UWORD rand_val_x, UWORD rand_val_y)
+{
+	POINT pt;
+
+	pt.x = rand_val_x % 2 ? 1 : -1;
+	pt.y = rand_val_y % 2 ? 1 : -1;
+
+	return pt;
+}
+
+static POINT
+JitFifth (UWORD rand_val_x, UWORD rand_val_y)
+{
+	POINT pt;
+
+	pt.x = (rand_val_x * rand_val_y) % 10 ? 1 : -1;
+	pt.y = (rand_val_x + rand_val_y) % 5 ? 1 : -1;
+
+	return pt;
+}
+
 POINT
 SeedFleetLocation (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap, COUNT visit)
 {
 	UWORD rand_val_x, rand_val_y;
+	POINT star_pt, jitter, toward, fifth, half, away, warpath;
 	COUNT home;              // Plot ID of the homeworld for the fleet
 	COUNT strength;          // Strength of the fleet
 	POINT warpoint;          // location being visited, or offset for samatra
@@ -2130,7 +2165,7 @@ SeedFleetLocation (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap, COUNT visit)
 
 	if (!FleetPtr || !plotmap)
 	{
-		fprintf (stderr, "SeedFleetLocation called with NULL PTR(s).\n");
+		log_add (log_Debug, "SeedFleetLocation called with NULL PTR(s).\n");
 		return (POINT) {~0, ~0};
 	}
 
@@ -2141,63 +2176,66 @@ SeedFleetLocation (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap, COUNT visit)
 	home = Homeworld (FleetPtr->SpeciesID);
 	if (home >= NUM_PLOTS)
 		return (POINT) {~0, ~0}; // Error already messaged in Homeworld ().
+
 	if (visit >= NUM_PLOTS && visit != WAR_ERA && visit != HOME)
 	{
-		fprintf (stderr, "%s %d\n",
+		log_add (log_Debug, "%s %d\n",
 				"SeedFleet called with invalid away plot ID", visit);
 		return (POINT) {~0, ~0};
 	}
+
 	if (visit < NUM_PLOTS && !plotmap[visit].star)
 	{
-		fprintf (stderr, "%s %d has a NULL star pointer.\n",
+		log_add (log_Debug, "%s %d has a NULL star pointer.\n",
 				"SeedFleet called, but away plot ID", visit);
 		return (POINT) {~0, ~0};
 	}
+
 	if (!plotmap[home].star)
 	{
-		fprintf (stderr, "%s %d has a NULL star pointer.\n",
+		log_add (log_Debug, "%s %d has a NULL star pointer.\n",
 				"SeedFleet called, but home plot ID", home);
 		return (POINT) {~0, ~0};
 	}
 
 	if (!StarGenRNG)
 	{
-#ifdef DEBUG_STARSEED
-		fprintf (stderr, "SeedFleet creating a STAR GEN RNG\n");
-#endif
 		StarGenRNG = RandomContext_New ();
 		myRNG = true;
 	}
+
 	RandomContext_SeedRandom (StarGenRNG,
 			GetRandomSeedForStar (plotmap[home].star));
+
 	rand_val_x = RandomContext_Random (StarGenRNG);
 	rand_val_y = RandomContext_Random (StarGenRNG);
+
 	if (visit > 0 && visit != SAMATRA_DEFINED && visit < NUM_PLOTS)
 	{
 		RandomContext_SeedRandom (StarGenRNG,
 				GetRandomSeedForStar (plotmap[visit].star));
+
 		rand_val_x += RandomContext_Random (StarGenRNG) % sizeof (UWORD);
 		rand_val_y += RandomContext_Random (StarGenRNG) % sizeof (UWORD);
+
 		// If there's a conflict, this will assist in WARPATH
 		warpoint = plotmap[visit].star_pt;
 	}
 	else if (visit == SAMATRA_DEFINED)
-	{
-	// Contrary to other fleet movements, I don't want to jitter from
-	// the SAMATRA center.  Pick a spot nearby and then jitter from there.
-	// First, imagine a coord near SAMATRA that Utwig/Supox/Thraddash can
-	// sort of share (it will bias in the general direction of home).
+	{	// Contrary to other fleet movements, I don't want to jitter from
+		// the SAMATRA center.  Pick a spot nearby and then jitter from there.
+		// First, imagine a coord near SAMATRA that Utwig/Supox/Thraddash can
+		// sort of share (it will bias in the general direction of home).
+		UWORD rand_val_s;
+		POINT star_point = plotmap[visit].star_pt;
+		POINT jit_away = JitAway (plotmap, home, visit);
+
 		RandomContext_SeedRandom (StarGenRNG, GetRandomSeedForStar
 				(plotmap[visit].star));
-		UWORD rand_val_s = RandomContext_Random (StarGenRNG);
-		warpoint = (POINT) {
-				plotmap[visit].star_pt.x +
-				LOBYTE (rand_val_s) * 2 * AWAY_X (visit),
-				plotmap[visit].star_pt.y +
-				HIBYTE (rand_val_s) * 2 * AWAY_Y (visit)};
+		rand_val_s = RandomContext_Random (StarGenRNG);
 
-		snprintf (buf, sizeof (buf), "'Sa-Matra' center %05.1f : %05.1f\n",
-				(float) warpoint.x / 10, (float) warpoint.y / 10);
+		warpoint.x = star_point.x + LOBYTE (rand_val_s) * 2 * jit_away.x;
+		warpoint.y = star_point.y + HIBYTE (rand_val_s) * 2 * jit_away.y;
 	}
 	else
 		warpoint = plotmap[home].star_pt; // just in case
@@ -2205,322 +2243,239 @@ SeedFleetLocation (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap, COUNT visit)
 	strength = (visit == WAR_ERA ? WarEraStrength (FleetPtr->SpeciesID) :
 			FleetPtr->actual_strength);
 
+	star_pt = plotmap[home].star_pt;
+	jitter.x = Jitter (strength, rand_val_x);
+	jitter.y = Jitter (strength, rand_val_y);
+	fifth = JitFifth (rand_val_x, rand_val_y);
+	half = JitHalf (rand_val_x, rand_val_y);
+
 	switch (FleetPtr->SpeciesID)
 	{
 		case ARILOU_ID: // Arilou don't jitter
-			location = plotmap[home].star_pt;
+			location = star_pt;
 			break;
 		case CHMMR_ID: // Jitter towards Mmrnmhrm home
-			location = (POINT) {
-					plotmap[home].star_pt.x + TOWARD_X (MOTHER_ARK_DEFINED) *
-					FIFTH_X * Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y + TOWARD_Y (MOTHER_ARK_DEFINED) *
-					FIFTH_Y * Jitter (strength, rand_val_y)};
-			break;
-		case EARTHLING_ID:
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					HALF_X * Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					HALF_Y * Jitter (strength, rand_val_y)};
+			toward = JitToward (plotmap, home, MOTHER_ARK_DEFINED);
+
+			location.x = star_pt.x + toward.x * fifth.x * jitter.x;
+			location.y = star_pt.y + toward.y * fifth.y * jitter.y;
 			break;
 		case ORZ_ID: // Jitter towards the playground
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					TOWARD_X (TAALO_PROTECTOR_DEFINED) * FIFTH_X *
-					Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					TOWARD_Y (TAALO_PROTECTOR_DEFINED) * FIFTH_Y *
-					Jitter (strength, rand_val_y)};
+			toward = JitToward (plotmap, home, TAALO_PROTECTOR_DEFINED);
+
+			location.x = star_pt.x + toward.x * fifth.x * jitter.x;
+			location.y = star_pt.y + toward.y * fifth.y * jitter.y;
 			break;
 		case PKUNK_ID: // Jitter away from Ilwrath / home from Yehat
 			if (visit == YEHAT_DEFINED)
 			{
-				location = (POINT) {
-						plotmap[visit].star_pt.x +
-						AWAY_X (visit) * FIFTH_X *
-						Jitter (strength, rand_val_x),
-						plotmap[visit].star_pt.y +
-						AWAY_Y (visit) * FIFTH_Y *
-						Jitter (strength, rand_val_y)};
-				break;
+				star_pt = plotmap[visit].star_pt;
+				away = JitAway (plotmap, home, visit);
 			}
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					AWAY_X (ILWRATH_DEFINED) * FIFTH_X *
-					Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					AWAY_Y (ILWRATH_DEFINED) * FIFTH_Y *
-					Jitter (strength, rand_val_y)};
+			else
+				away = JitAway (plotmap, home, ILWRATH_DEFINED);
+
+			location.x = star_pt.x + away.x * fifth.x * jitter.x;
+			location.y = star_pt.y + away.y * fifth.y * jitter.y;
 			break;
 		case SHOFIXTI_ID:
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					TOWARD_X (YEHAT_DEFINED) * FIFTH_X *
-					Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					TOWARD_Y (YEHAT_DEFINED) * FIFTH_Y *
-					Jitter (strength, rand_val_y)};
-			break;
-		case SPATHI_ID:
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					HALF_X * Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					HALF_Y * Jitter (strength, rand_val_y)};
+			toward = JitToward (plotmap, home, YEHAT_DEFINED);
+
+			location.x = star_pt.x + toward.x * fifth.x * jitter.x;
+			location.y = star_pt.y + toward.y * fifth.y * jitter.y;
 			break;
 		case SUPOX_ID: // Jitter towards Utwig
 			if (visit == SAMATRA_DEFINED)
-			{
-				// 1200 distance times warpath
+			{	// 1200 distance times warpath
 				// Then jitter fleet away from Utwig, for reasons
-				location = (POINT) {
-						WARPATH_X (warpoint, 1200) +
-						AWAY_X (UTWIG_DEFINED) *
-						Jitter (strength, rand_val_x),
-						WARPATH_Y (warpoint, 1200) +
-						AWAY_Y (UTWIG_DEFINED) *
-						Jitter (strength, rand_val_y)};
-				break;
+				warpath = JitWarpath (plotmap, home, warpoint, 1200);
+				away = JitAway (plotmap, home, UTWIG_DEFINED);
+
+				location.x = warpath.x + away.x * jitter.x;
+				location.y = warpath.y + away.y * jitter.y;
 			}
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					TOWARD_X (UTWIG_DEFINED) * FIFTH_X *
-					Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					TOWARD_Y (UTWIG_DEFINED) * FIFTH_Y *
-					Jitter (strength, rand_val_y)};
+			else
+			{
+				toward = JitToward (plotmap, home, UTWIG_DEFINED);
+
+				location.x = star_pt.x + toward.x * fifth.x * jitter.x;
+				location.y = star_pt.y + toward.y * fifth.y * jitter.y;
+			}
 			break;
 		case THRADDASH_ID:
 			if (visit == SAMATRA_DEFINED)
-			{
-				// 1200 distance times warpath
+			{	// 1200 distance times warpath
 				// Bias away from the aqua helix because thraddash.
-				location = (POINT) {
-						WARPATH_X (warpoint, 1200) +
-						AWAY_X (AQUA_HELIX_DEFINED) *
-						Jitter (strength, rand_val_x),
-						WARPATH_Y (warpoint, 1200) +
-						AWAY_Y (AQUA_HELIX_DEFINED) *
-						Jitter (strength, rand_val_y)};
-				break;
+				warpath = JitWarpath (plotmap, home, warpoint, 1200);
+				away = JitAway (plotmap, home, AQUA_HELIX_DEFINED);
+
+				location.x = warpath.x + away.x * jitter.x;
+				location.y = warpath.y + away.y * jitter.y;
 			}
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					TOWARD_X (AQUA_HELIX_DEFINED) * FIFTH_X *
-					Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					TOWARD_Y (AQUA_HELIX_DEFINED) * FIFTH_Y *
-					Jitter (strength, rand_val_y)};
+			else
+			{
+				toward = JitToward (plotmap, home, AQUA_HELIX_DEFINED);
+
+				location.x = star_pt.x + toward.x * fifth.x * jitter.x;
+				location.y = star_pt.y + toward.y * fifth.y * jitter.y;
+			}
 			break;
 		case UTWIG_ID: // Jitter towards Supox
 			if (visit == SAMATRA_DEFINED)
-			{
-				// 1200 distance times warpath
+			{	// 1200 distance times warpath
 				// Then jitter fleet away from Supox, for reasons
-				location = (POINT) {
-						WARPATH_X (warpoint, 1200) +
-						AWAY_X (SUPOX_DEFINED) *
-						Jitter (strength, rand_val_x),
-						WARPATH_Y (warpoint, 1200) +
-						AWAY_Y (SUPOX_DEFINED) *
-						Jitter (strength, rand_val_y)};
-				break;
+				warpath = JitWarpath (plotmap, home, warpoint, 1200);
+				away = JitAway (plotmap, home, SUPOX_DEFINED);
+
+				location.x = warpath.x + away.x * jitter.x;
+				location.y = warpath.y + away.y * jitter.y;
 			}
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					TOWARD_X (SUPOX_DEFINED) * FIFTH_X *
-					Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					TOWARD_Y (SUPOX_DEFINED) * FIFTH_Y *
-					Jitter (strength, rand_val_y)};
-			break;
-		case VUX_ID:
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					HALF_X * Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					HALF_Y * Jitter (strength, rand_val_y)};
+			else
+			{
+				toward = JitToward (plotmap, home, SUPOX_DEFINED);
+
+				location.x = star_pt.x + toward.x * fifth.x * jitter.x;
+				location.y = star_pt.y + toward.y * fifth.y * jitter.y;
+			}
 			break;
 		case YEHAT_ID: // Jitter towards Shofixti.  Except rebels.
 			if (visit == YEHAT_DEFINED)
 			{
-				location = (POINT) {
-						plotmap[home].star_pt.x +
-						AWAY_X (SHOFIXTI_DEFINED) * FIFTH_X *
-						Jitter (strength, rand_val_x),
-						plotmap[home].star_pt.y +
-						AWAY_Y (SHOFIXTI_DEFINED) * FIFTH_Y *
-						Jitter (strength, rand_val_y)};
-				break;
+				warpath = JitWarpath (plotmap, home, warpoint, 1200);
+				away = JitAway (plotmap, home, SHOFIXTI_DEFINED);
+
+				location.x = warpath.x + away.x * fifth.x * jitter.x;
+				location.y = warpath.y + away.y * fifth.y * jitter.y;
 			}
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					TOWARD_X (SHOFIXTI_DEFINED) * FIFTH_X *
-					Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					TOWARD_Y (SHOFIXTI_DEFINED) * FIFTH_Y *
-					Jitter (strength, rand_val_y)};
-			break;
-		case MELNORME_ID:
-			break;
-		case DRUUGE_ID:
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					HALF_X * Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					HALF_Y * Jitter (strength, rand_val_y)};
+			else
+			{
+				toward = JitToward (plotmap, home, SHOFIXTI_DEFINED);
+
+				location.x = star_pt.x + toward.x * fifth.x * jitter.x;
+				location.y = star_pt.y + toward.y * fifth.y * jitter.y;
+			}
 			break;
 		case ILWRATH_ID: // Jitter towards victims
 			if (visit == THRADD_DEFINED) // default 290 distance
-			{
-				// Set the X and Y coords based on being 500 units away
+			{	// Set the X and Y coords based on being 500 units away
 				// from the target along the warpath.
-				location = (POINT) {
-						WARPATH_X (warpoint, 500) +
-						TOWARD_X (visit) * Jitter (strength, rand_val_x),
-						WARPATH_Y (warpoint, 500) +
-						TOWARD_Y (visit) * Jitter (strength, rand_val_y)};
-				snprintf (buf, sizeof (buf), "%s %05.1f : %05.1f\n",
-						"ILWRATH x THRADDASH",
-						(float) location.x / 10, (float) location.y / 10);
-				break;
+				warpath = JitWarpath (plotmap, home, warpoint, 500);
+				toward = JitToward (plotmap, home, visit);
+
+				location.x = warpath.x + toward.x * jitter.x;
+				location.y = warpath.y + toward.y * jitter.y;
 			}
-			if (visit == PKUNK_DEFINED) // default 1270 distance
+			else if (visit == PKUNK_DEFINED) // default 1270 distance
 			{
 				warpoint = plotmap[visit].star_pt;
-				location = (POINT) {
-						WARPATH_X (warpoint, 1400) +
-						TOWARD_X (visit) * Jitter (strength, rand_val_x),
-						WARPATH_Y (warpoint, 1400) +
-						TOWARD_Y (visit) * Jitter (strength, rand_val_y)};
-				snprintf (buf, sizeof (buf), "%s %05.1f : %05.1f\n",
-						"ILWRATH x PKUNK",
-						(float) location.x / 10, (float) location.y / 10);
-				break;
+				warpath = JitWarpath (plotmap, home, warpoint, 1400);
+				toward = JitToward (plotmap, home, visit);
+
+				location.x = warpath.x + toward.x * jitter.x;
+				location.y = warpath.y + toward.y * jitter.y;
 			}
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					HALF_X * Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					HALF_Y * Jitter (strength, rand_val_y)};
+			else
+			{
+				location.x = star_pt.x + half.x * jitter.x;
+				location.y = star_pt.y + half.y * jitter.y;
+			}
 			break;
 		case MYCON_ID:
 			if (visit == MYCON_TRAP_DEFINED)
 			{
-				location = (POINT) {
-						plotmap[visit].star_pt.x +
-						AWAY_X (visit) * Jitter (strength, rand_val_x),
-						plotmap[visit].star_pt.y +
-						AWAY_Y (visit) * Jitter (strength, rand_val_y)};
-				break;
+				star_pt = plotmap[visit].star_pt;
+				away = JitAway (plotmap, home, visit);
+
+				location.x = star_pt.x + away.x * jitter.x;
+				location.y = star_pt.y + away.y * jitter.y;
 			}
-			location = (POINT) { // Jitter towards sun device and eggs
-					plotmap[home].star_pt.x +
-					(plotmap[home].star_pt.x * 2 < 
-					plotmap[SUN_DEVICE_DEFINED].star_pt.x + 
-					plotmap[EGG_CASE2_DEFINED].star_pt.x / 2 +
-					plotmap[EGG_CASE1_DEFINED].star_pt.x / 3 +
-					plotmap[EGG_CASE0_DEFINED].star_pt.x / 6 ? 1 : -1) *
-					Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					(plotmap[home].star_pt.y * 2 < 
-					plotmap[SUN_DEVICE_DEFINED].star_pt.y + 
-					plotmap[EGG_CASE2_DEFINED].star_pt.y / 2 +
-					plotmap[EGG_CASE1_DEFINED].star_pt.y / 3 +
-					plotmap[EGG_CASE0_DEFINED].star_pt.y / 6 ? 1 : -1) *
-					Jitter (strength, rand_val_y)};
-			break;
-		case SLYLANDRO_ID:
+			else
+			{	// Jitter towards sun device and eggs
+				SBYTE jit_calc_x = (star_pt.x * 2) < (
+						plotmap[SUN_DEVICE_DEFINED].star_pt.x +
+						plotmap[EGG_CASE2_DEFINED].star_pt.x / 2 +
+						plotmap[EGG_CASE1_DEFINED].star_pt.x / 3 +
+						plotmap[EGG_CASE0_DEFINED].star_pt.x / 6) ? 1 : -1;
+				SBYTE jit_calc_y = (star_pt.y * 2) < (
+						plotmap[SUN_DEVICE_DEFINED].star_pt.y +
+						plotmap[EGG_CASE2_DEFINED].star_pt.y / 2 +
+						plotmap[EGG_CASE1_DEFINED].star_pt.y / 3 +
+						plotmap[EGG_CASE0_DEFINED].star_pt.y / 6) ? 1 : -1;
+
+				location.x = star_pt.x + jit_calc_x * jitter.x;
+				location.y = star_pt.y + jit_calc_y * jitter.y;
+			}
 			break;
 		case UMGAH_ID:
 			if (visit == SAMATRA_DEFINED)
-			{
-				// 2000 distance times warpath
+			{	// 2000 distance times warpath
 				// Bias away from the umgah
-				location = (POINT) {
-						WARPATH_X (warpoint, 2000) +
-						AWAY_X (TALKING_PET_DEFINED) *
-						Jitter (strength, rand_val_x),
-						WARPATH_Y (warpoint, 2000) +
-						AWAY_Y (TALKING_PET_DEFINED) *
-						Jitter (strength, rand_val_y)};
-				break;
+				warpath = JitWarpath (plotmap, home, warpoint, 2000);
+				away = JitAway (plotmap, home, TALKING_PET_DEFINED);
+
+				location.x = warpath.x + away.x * jitter.x;
+				location.y = warpath.y + away.y * jitter.y;
 			}
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					HALF_X * Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					HALF_Y * Jitter (strength, rand_val_y)};
+			else
+			{
+				location.x = star_pt.x + half.x * jitter.x;
+				location.y = star_pt.y + half.y * jitter.y;
+			}
 			break;
 		case UR_QUAN_ID: // Halved jitter due to size
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					HALF_Y * Jitter (strength, rand_val_x) / 2,
-					plotmap[home].star_pt.y +
-					HALF_X + Jitter (strength, rand_val_y) / 2};
+			location.x = star_pt.x + half.x * jitter.x / 2;
+			location.y = star_pt.y + half.y + jitter.y / 2;
 			break;
 		case KOHR_AH_ID: // Halved jitter, swap x and y from UQ (same seed)
-			location = (POINT) { // and ONE sign for a 90 degree turn
-					plotmap[home].star_pt.x -
-					HALF_X * Jitter (strength, rand_val_y) / 2,
-					plotmap[home].star_pt.y +
-					HALF_Y + Jitter (strength, rand_val_x) / 2};
+						 // and ONE sign for a 90 degree turn
+			location.x = star_pt.x - half.x * jitter.y / 2;
+			location.y = star_pt.y + half.y + jitter.x / 2;
 			break;
 		case ZOQFOTPIK_ID: // ZoqFot jitter is inverted (str - jit) away from
-			location = (POINT) { // KA/UQ zone, then /2, gives 16% - 50% jit
-					plotmap[home].star_pt.x + AWAY_X (SAMATRA_DEFINED) *
-					(FleetPtr->actual_strength * SPHERE_RADIUS_INCREMENT / 2 -
-						Jitter (strength, rand_val_x)) / 2,
-					plotmap[home].star_pt.y + AWAY_Y (SAMATRA_DEFINED) *
-					(FleetPtr->actual_strength * SPHERE_RADIUS_INCREMENT / 2 -
-						Jitter (strength, rand_val_y)) / 2};
+		{
+			COUNT soi = FleetPtr->actual_strength * SPHERE_RADIUS_INCREMENT / 2;
+
+			away = JitAway (plotmap, home, SAMATRA_DEFINED);
+
+			// KA/UQ zone, then /2, gives 16% - 50% jit
+			location.x = star_pt.x + away.x * (soi - jitter.x) / 2;
+			location.y = star_pt.y + away.y * (soi - jitter.y) / 2;
 			break;
+		}
 		case SYREEN_ID:
 			if (visit == MYCON_TRAP_DEFINED)
-			{
-				location = (POINT) {
-						plotmap[visit].star_pt.x +
-						HALF_X * Jitter (strength, rand_val_x),
-						plotmap[visit].star_pt.y +
-						HALF_Y * Jitter (strength, rand_val_y)};
-				break;
-			}
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					HALF_X * Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					HALF_Y * Jitter (strength, rand_val_y)};
+				star_pt = plotmap[visit].star_pt;
+
+			location.x = star_pt.x + half.x * jitter.x;
+			location.y = star_pt.y + half.y * jitter.y;
 			break;
+
+		case VUX_ID:
+		case EARTHLING_ID:
+		case SPATHI_ID:
+		case DRUUGE_ID:
 		case ANDROSYNTH_ID:
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					HALF_X * Jitter (strength, rand_val_y),
-					plotmap[home].star_pt.y +
-					HALF_Y * Jitter (strength, rand_val_x)};
-			break;
 		case CHENJESU_ID:
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					HALF_X * Jitter (strength, rand_val_x),
-					plotmap[home].star_pt.y +
-					HALF_Y * Jitter (strength, rand_val_y)};
-			break;
  		case MMRNMHRM_ID:
-			location = (POINT) {
-					plotmap[home].star_pt.x +
-					HALF_X * Jitter (strength, rand_val_y),
-					plotmap[home].star_pt.y +
-					HALF_Y * Jitter (strength, rand_val_x)};
+			location.x = star_pt.x + half.x * jitter.x;
+			location.y = star_pt.y + half.y * jitter.y;
 			break;
-		default: break;
+
+		case SLYLANDRO_ID:
+		case MELNORME_ID:
+		default:
+			break;
 	}
+
 	if (location.x < 0)
 			location.x = 0;
+
 	if (location.x >= MAX_X_UNIVERSE)
 			location.x = MAX_X_UNIVERSE - 1;
+
 	if (location.y < 0)
 			location.y = 0;
+
 	if (location.y >= MAX_Y_UNIVERSE)
 			location.y = MAX_Y_UNIVERSE - 1;
 
@@ -2529,11 +2484,13 @@ SeedFleetLocation (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap, COUNT visit)
 	if (buf[0])
 		fprintf (stderr, "%s", buf);
 #endif
+
 	if (StarGenRNG && myRNG)
 	{
 		RandomContext_Delete (StarGenRNG);
 		StarGenRNG = NULL;
 	}
+
 	return (location);
 }
 
@@ -2541,27 +2498,34 @@ static inline COUNT
 ShipIndex (SPECIES_ID SpeciesID)
 {
 	for (COUNT x = 0; x < NUM_SHIPS; x++)
+	{
 		if (SpeciesID == ship[x])
 			return x;
+	}
+
 	return (NUM_SHIPS);
 }
 
 static inline void
 SeedShipMap (SPECIES_ID *map, int seed)
 {
-	RandomContext *ShipGenRNG = RandomContext_New ();
 	UWORD rand_val;
+	RandomContext *ShipGenRNG = RandomContext_New ();
 	SPECIES_ID *cMap = map;
 	SPECIES_ID *eMap = &(map[NUM_CAPITALS]);
 	SPECIES_ID *sMap = &(map[NUM_CAPITALS + NUM_ESCORTS]);
 	COUNT x = 0;
 	int saveSeedType = optSeedType;
+
 	// Planet generation uses a different seeding math
 	if (optSeedType == OPTVAL_PLANET)
 		optSeedType = OPTVAL_MRQ;
+
 	RandomContext_SeedRandom (ShipGenRNG, seed);
+
 	for (x = 0; x < NUM_SHIPS; x++)
 		map[x] = NUM_SPECIES_ID;
+
 	for (x = 0; x < NUM_CAPITALS; x++)
 	{
 		rand_val = RandomContext_Random (ShipGenRNG) % NUM_CAPITALS;
@@ -2569,6 +2533,7 @@ SeedShipMap (SPECIES_ID *map, int seed)
 			rand_val = (rand_val + 1) % NUM_CAPITALS;
 		cMap[rand_val] = capital[x];
 	}
+
 	for (x = 0; x < NUM_ESCORTS; x++)
 	{
 		rand_val = RandomContext_Random (ShipGenRNG) % NUM_ESCORTS;
@@ -2576,6 +2541,7 @@ SeedShipMap (SPECIES_ID *map, int seed)
 			rand_val = (rand_val + 1) % NUM_ESCORTS;
 		eMap[rand_val] = escort[x];
 	}
+
 	for (x = 0; x < NUM_SCOUTS; x++)
 	{
 		rand_val = RandomContext_Random (ShipGenRNG) % NUM_SCOUTS;
@@ -2583,11 +2549,13 @@ SeedShipMap (SPECIES_ID *map, int seed)
 			rand_val = (rand_val + 1) % NUM_SCOUTS;
 		sMap[rand_val] = scout[x];
 	}
+
 	if (ShipGenRNG)
 	{
 		RandomContext_Delete (ShipGenRNG);
 		ShipGenRNG = NULL;
 	}
+
 	optSeedType = saveSeedType;
 }
 
@@ -2595,34 +2563,39 @@ void
 SwapStrings (STRING a, STRING b, COUNT ia, COUNT ib)
 {
 	UNICODE *swap = GetStringAddress (SetAbsStringTableIndex (b, ib));
+
 	(SetAbsStringTableIndex (b, ib))->data =
 			(SetAbsStringTableIndex (a, ia))->data;
+
 	(SetAbsStringTableIndex (a, ia))->data = swap;
 }
 
 SPECIES_ID
 SeedShip (SPECIES_ID SpeciesID, BOOLEAN loadWindow)
 {
+	SPECIES_ID target;
 	static int seedStamp = -1;
 	static int sisStamp = -1;
 	static SPECIES_ID shipMap[NUM_SHIPS];
 	static SPECIES_ID shipWindowMap[NUM_SHIPS];
-	SPECIES_ID target;
 	COUNT index = NUM_SHIPS;
 
 #ifdef DEBUG_SHIPSEED
 	if (loadWindow)
-		fprintf (stderr, "Calling SeedShip (load window) species %d, "
-			"Seed %d, ShipSeed %s, SIS (Seed) %d, SIS (ShipSeed) %d\n",
-			SpeciesID, optCustomSeed, optShipSeed ? "on" : "off",
-			GLOBAL_SIS (Seed), GLOBAL_SIS (ShipSeed));
+		log_add (log_Debug, "Calling SeedShip (load window) species %d, "
+				"Seed %d, ShipSeed %s, SIS (Seed) %d, SIS (ShipSeed) %d\n",
+				SpeciesID, optCustomSeed, optShipSeed ? "on" : "off",
+				GLOBAL_SIS (Seed), GLOBAL_SIS (ShipSeed));
 #endif
+
 	if (seedStamp != optCustomSeed)
 		SeedShipMap (shipMap, seedStamp = optCustomSeed);
+
 	if (sisStamp != GLOBAL_SIS (Seed) && loadWindow)
 		SeedShipMap (shipWindowMap, sisStamp = GLOBAL_SIS (Seed));
 
 	target = SpeciesID;
+
 	if ((index = ShipIndex (SpeciesID)) < NUM_SHIPS)
 	{
 		if (!loadWindow && optShipSeed)
@@ -2637,5 +2610,6 @@ SeedShip (SPECIES_ID SpeciesID, BOOLEAN loadWindow)
 		if (index < NUM_SHIPS)
 			return (ship[index]);
 	}
+
 	return target;
 }
