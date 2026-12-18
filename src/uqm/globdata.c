@@ -997,7 +997,7 @@ inSavablePos (void)
 	ACTIVITY lob_curr_act = LOBYTE (curr_act);
 
 	if (InPopUp || SaveLoadActive || lob_curr_act == SUPER_MELEE
-			|| planetSideDesc != NULL || lob_curr_act == WON_LAST_BATTLE
+			|| IsPlanetSideActive () || lob_curr_act == WON_LAST_BATTLE
 			|| CommData.ConversationPhrases != NULL
 			|| ((curr_act & IN_BATTLE) && lob_curr_act != IN_HYPERSPACE))
 	{

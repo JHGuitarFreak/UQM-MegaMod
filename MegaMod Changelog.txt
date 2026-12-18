@@ -17,6 +17,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Added a "High Visibility Orbits" option to the Accessibility menu which brightens the orbit lines
 - Added a "High Visibility Planets" option to the accessibility menu which dims the solar system background and put gaps in the orbit lines around planets
 - EXTENDED: Added gas giant rings from 0xDEC0DE's Extended Mod, randomized them, and prettied up the ring graphics by directly using the planet's color palette
+- EXTENDED: Lander shield flashes with different colors depending on what it blocked: dark blue for bio, light blue for quake, orange for lavaspot and white for lightning
+- EXTENDED: brainbox bulldozer now have custom explosion animation
+- Expanded lander view option - now you can expand planet surface to the whole screen
+- Added an option to choose planet disaster visuals between PC-DOS color cycle or 3DO alpha fading
+- Added an option to have detailed lander pickup messages, containing details on bio names and the amount of partially picked up nodes. Also have differently colored text depending on node value
 
 ### Changed
 - Removed a lag spike when Fwiffo opens fire on lander
@@ -26,12 +31,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Moved the player response to delay bomb installation behind Extended Mode
 - Put named homeworlds behind Extended Mode
 - Changed out HD fonts for the Pkunk, Shofixti, and Zoq-Fot-Pik with faithful remakes
+- All SD lander-related graphics now use PC-DOS palette
+- Picking up mineral nodes now have 3 text buffers instead of one if lander view above PC-DOS is selected
+- Bios names were moved to a new option, by default core uqm behaviour is mimiced
+- New Spathi monument graphics
+- All energy nodes have 4 frames of animation now
+- HD: New lander lavaspot protection icon
+- HD: New more faithful lightning bolt frames
+- HD: New more faithful quake frames
+- Brainbox bulldozers explode only in EXTENDED now, mimicing core uqm behaviour
 
 ### Fixed
 - DeCleansing mod fixed when loading saves
 - Fixed vanilla UQM save scan records on load
 - Relative analog input for gamepads no longer has dead spots in the diagonals
 - The portal back to HyperSpace in QuasiSpace no longer flickers in and out with animated HyperSpace
+- Fixed incorrect scaling on non-full lander cargo gauge on savegame screen if PC-DOS lander is selected
+- Fixed several frames of lander explosion being drawn incorrectly under other objects
+- Fixed an arc and a shade for scattering elements (when lander dies)
+- Fixed creature stats being cared over to different saves
 
 ### Dev
 - Slight optimixation in lander.c and more readable code
@@ -39,6 +57,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Optimized lander interactions with hazards while God Mode enabled
 - Moved game state initialization fully into initprops.lua
 - Optimized deadzone and auto-thrust detection zones for relative analog input
+- Reworked planetSide desc to be static, serializing inside lander.c
+- PlanetSide desc now contains all required data, including previously static variables of crew_count, shield_hit etc.
+- damage_idex is no longer used for shield, so its animation will not be interrupted with sudden damage
+- DrawLander and DrawLanderPC merged into DrawLanderUI. What draws where determined inside this func and uses coords stored in landerUIPoints array
+- object_animation func is split in three for disaster, nodes and lander explosion
+- Merged AddDisaster funcs into unified one
+- First frame of DoPlanetSide draws elements in side without running their logic
+- All used colors are stored as an array of bytes - color indexes which are pulled from palette 1 on demand
+- Removed landerOfsHD. position of taking off lander now scaled dynamically from original values
 
 ## [v0.8.5]
 

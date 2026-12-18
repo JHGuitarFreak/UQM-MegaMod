@@ -189,7 +189,7 @@ struct options_struct
 	DECL_CONFIG_OPTION(bool,  nonStopOscill);
 	DECL_CONFIG_OPTION(int,   scopeStyle);
 	DECL_CONFIG_OPTION(bool,  hyperStars);
-	DECL_CONFIG_OPTION(int,   landerStyle);
+	DECL_CONFIG_OPTION(int,   landerView);
 	DECL_CONFIG_OPTION(bool,  planetTexture);
 	DECL_CONFIG_OPTION(int,   flagshipColor);
 	DECL_CONFIG_OPTION(bool,  noHQEncounters);
@@ -410,7 +410,7 @@ int main(int argc, char** argv)
 		INIT_CONFIG_OPTION(  nonStopOscill,     false ),
 		INIT_CONFIG_OPTION(  scopeStyle,        OPT_3DO ),
 		INIT_CONFIG_OPTION(  hyperStars,        false ),
-		INIT_CONFIG_OPTION(  landerStyle,       OPT_3DO ),
+		INIT_CONFIG_OPTION(  landerView,       1 ),
 		INIT_CONFIG_OPTION(  planetTexture,     true ),
 		INIT_CONFIG_OPTION(  flagshipColor,     OPT_PC ),
 		INIT_CONFIG_OPTION(  noHQEncounters,    false ),
@@ -650,7 +650,7 @@ int main(int argc, char** argv)
 	optNonStopOscill = options.nonStopOscill.value;
 	optScopeStyle = options.scopeStyle.value;
 	optHyperStars = options.hyperStars.value;
-	optSuperPC = options.landerStyle.value;
+	optLanderView = options.landerView.value;
 	optPlanetTexture = options.planetTexture.value;
 	optFlagshipColor = options.flagshipColor.value;
 	optNoHQEncounters = options.noHQEncounters.value;
@@ -1199,8 +1199,9 @@ getUserConfigOptions (struct options_struct *options)
 
 	getBoolConfigValue (&options->hyperStars, "mm.hyperStars");
 
-	getBoolConfigValueXlat (&options->landerStyle, "mm.landerStyle",
-			OPT_3DO, OPT_PC);
+
+	if (res_IsInteger ("mm.landerView") && !options->landerView.set)
+		options->landerView.value = res_GetInteger ("mm.landerView");
 
 	getBoolConfigValue (&options->planetTexture, "mm.planetTexture");
 

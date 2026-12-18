@@ -49,10 +49,10 @@ enum PlanetScanTypes
 #define MAP_WIDTH RES_SCALE (UQM_MAP_WIDTH)
 #define MAP_HEIGHT RES_SCALE (SC2_MAP_HEIGHT)
 #define SCALED_MAP_WIDTH RES_SCALE \
-		(((is3DO (optSuperPC) ? UQM_MAP_WIDTH \
+		(((optLanderView ? UQM_MAP_WIDTH \
 		: SC2_MAP_WIDTH)) - SAFE_NUM (33))
 #define UNSCALED_MAP_WIDTH \
-		(((is3DO (optSuperPC) ? UQM_MAP_WIDTH \
+		(((optLanderView ? UQM_MAP_WIDTH \
 		: SC2_MAP_WIDTH)) - SAFE_NUM (33))
 
 #define MAP_DIMENSIONS \
@@ -69,26 +69,36 @@ enum PlanetScanTypes
 enum
 {
 	BIOLOGICAL_DISASTER = 0,
+	SAFE_LIGHTNING = BIOLOGICAL_DISASTER,
 	EARTHQUAKE_DISASTER,
+	WINDSCREEN_OFFSET = EARTHQUAKE_DISASTER,
 	LIGHTNING_DISASTER,
+	WEAPON_OFFSET = LIGHTNING_DISASTER,
 	LAVASPOT_DISASTER,
 
 	/* additional lander sounds */
 	LANDER_INJURED,
+	IMPROVED_SPEED = LANDER_INJURED,
+	THRUSTER_OFFSET = LANDER_INJURED,
 	LANDER_SHOOTS,
+	IMPROVED_CARGO = LANDER_SHOOTS,
 	LANDER_HITS,
+	IMPROVED_SHOT = LANDER_HITS,
 	LIFEFORM_CANNED,
+	CARGO_OFFSET = LIFEFORM_CANNED,
 	LANDER_PICKUP,
+	SHIELD_OFFSET = LANDER_PICKUP,
 	LANDER_FULL,
 	LANDER_DEPARTS,
 	LANDER_RETURNS,
 	LANDER_DESTROYED,
 	FWIFFO_FIRE,
-	LANDER_HULL_HIT
+	LANDER_HULL_HIT,
+	GAUGE_OFFSET
 };
 
-#define MAX_SCROUNGED (changeLanderCapacity ? optLanderHold : (isPC (optSuperPC) ? 64 : 50))
-#define MAX_HOLD_BARS (isPC (optSuperPC) ? 64 : 50)
+#define MAX_SCROUNGED (optLanderView == 0 ? 64 : 50)
+#define MAX_HOLD_BARS (optLanderView == 0 ? 65 : 50)
 
 #define SCALE_RADIUS(r) ((r) << 6)
 #define UNSCALE_RADIUS(r) ((r) >> 6)
@@ -337,7 +347,7 @@ struct solarsys_state
 			/* Frames for planet-side elements.
 			 * [0] = bio cannister
 			 * [1] = energy node (world-specific)
-			 * [2] = unused (formerly static slave shield, presumed)
+			 * [2] = reused for extra one-time anim (formerly static slave shield)
 			 * [3] = bio 1 (world-specific)
 			 * [4] = bio 2 (world-specific)
 			 * [5] = bio 3 (world-specific)
@@ -434,8 +444,7 @@ extern void ComputeSpeed(PLANET_DESC *planet, BOOLEAN GeneratingMoons,
 #define NUMPLANETS_PDESC ((BYTE)-2)
 extern void FillOrbits (SOLARSYS_STATE *system, BYTE NumPlanets,
 		PLANET_DESC *pBaseDesc, BOOLEAN TypesDefined);
-extern void InitLander (BYTE LanderFlags);
-extern void InitPCLander (BOOLEAN Loading);
+extern void InitLanderUI (BYTE LanderFlags, BYTE Platform, BOOLEAN Blank);
 extern void DestroyPCLanderContext (void);
 
 extern void InitSphereRotation (int direction, BOOLEAN shielded,
