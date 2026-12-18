@@ -457,7 +457,7 @@ typedef struct globalopts_struct {
 			highVisOrbits, highVisPlanets;
 	OPT_CONSOLETYPE menu, text, scroll, intro, shield, scrTrans,
 			landerHold, tintPlanSphere, planetStyle, scanStyle,
-			scopeStyle, flagshipColor, hyperSpaceColor;
+			scopeStyle, flagshipColor, hyperSpaceColor, landerView;
 	CONTROL_TEMPLATE player1, player2;
 	int speechvol, musicvol, sfxvol, nebulaevol, cscan, keepaspect;
 	int gamma, starBackground, deadZoneLeftStick[2], deadZoneRightStick[2],

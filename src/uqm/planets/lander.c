@@ -310,7 +310,7 @@ CalculateAutopilot (BOOLEAN *turn_left, BOOLEAN *turn_right, BOOLEAN *thrust)
 	int facing_diff;
 	RECT ship_rect;
 
-	if (!optMouseInput || !mouse_target || !crew_left ||
+	if (!optMouseInput || !mouse_target || !pPSD->crew_left ||
 			CurrentInputState.key[PlayerControls[0]][KEY_ESCAPE] ||
 			CurrentInputState.key[PlayerControls[0]][KEY_SPECIAL] ||
 			CurrentInputState.key[PlayerControls[0]][KEY_LEFT] ||
@@ -385,7 +385,7 @@ LanderFaceCursor (BOOLEAN *turn_left, BOOLEAN *turn_right, BOOLEAN *thrust,
 	COUNT desired_facing, current_facing;
 	int facing_diff;
 
-	if (!optMouseInput || !crew_left ||
+	if (!optMouseInput || !pPSD->crew_left ||
 		CurrentInputState.key[PlayerControls[0]][KEY_ESCAPE] ||
 		CurrentInputState.key[PlayerControls[0]][KEY_SPECIAL] ||
 		CurrentInputState.key[PlayerControls[0]][KEY_LEFT] ||
@@ -395,7 +395,7 @@ LanderFaceCursor (BOOLEAN *turn_left, BOOLEAN *turn_right, BOOLEAN *thrust,
 		return;
 	}
 
-	if (is3DO (optSuperPC))
+	if (optLanderView)
 		mouse_pos = GetMousePlanetCoords ();
 	else
 		mouse_pos = GetMouseScanCoords ();
@@ -892,11 +892,7 @@ DeltaLanderCrew (SIZE crew_delta, COUNT which_disaster)
 		pPSD->shield_hit = 0;
 
 		if (optGodModes >= OPTVAL_INF_HEALTH)
-		{
-			damage_index = DAMAGE_CYCLE;
-			shieldHit = which_disaster + 1;
 			return; // We're immortal
-		}
 
 		if (pPSD->crew_left < 1)
 			return; // irrelevant -- all dead
@@ -1957,12 +1953,14 @@ ScrollPlanetSide (SIZE dx, SIZE dy, int landingOffset)
 	{
 		FullScreenLanderCrew ();
 		FullScreenCargo ();
+	}
 	if (mouse_target)
 	{
-		if (is3DO (optSuperPC))
+		if (optLanderView)
 			DrawPlanetAutopilotTarget ();
 
-		DrawScanAutopilotTarget ();
+		if (optLanderView < 2)
+			DrawScanAutopilotTarget ();
 	}
 
 	UnbatchGraphics ();
@@ -2652,8 +2650,8 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 	}
 	else if (pPSD->crew_left /* alive and taking off */
 			&& ((CurrentInputState.key[PlayerControls[0]][KEY_ESCAPE] ||
-			CurrentInputState.key[PlayerControls[0]][KEY_SPECIAL])
-			|| pPSD->InTransit))
+			CurrentInputState.key[PlayerControls[0]][KEY_SPECIAL]) ||
+			MouseButton (MOUSE_MID) || pPSD->InTransit))
 	{
 		return FALSE;
 	}
@@ -2704,8 +2702,8 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 			weapon = CurrentInputState.key[PlayerControls[0]][KEY_WEAPON];
 
 			if (optMouseInput == 1 &&
-					((is3DO (optSuperPC) && MouseInContext (PlanetContext)) ||
-					(isPC (optSuperPC) && MouseInContext (ScanContext))))
+					(optLanderView && MouseInContext (PlanetContext)) ||
+					((!optLanderView) && MouseInContext (ScanContext)))
 			{
 				LanderFaceCursor (&turn_left, &turn_right, &thrust, &weapon);
 			}
@@ -2787,7 +2785,7 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 
 	if (SetMouseContext (ScreenContext))
 	{
-		if ((is3DO (optSuperPC) && MouseInContext (PlanetContext))
+		if ((optLanderView && MouseInContext (PlanetContext))
 			|| MouseInContext (ScanContext))
 		{
 			cursor = CURSOR_CROSSHAIR;
@@ -2797,7 +2795,7 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 
 		if (optMouseInput == 2)
 		{
-			if (is3DO (optSuperPC) && MouseInContext (PlanetContext))
+			if (optLanderView && MouseInContext (PlanetContext))
 			{
 				POINT mouse_pos = GetMousePlanetCoords ();
 				HELEMENT found_node = FindNearestNode (mouse_pos);

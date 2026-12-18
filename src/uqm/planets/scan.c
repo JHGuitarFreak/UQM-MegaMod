@@ -60,15 +60,6 @@ static POINT planetLoc;
 static RECT cursorRect;
 static FRAME eraseFrame;
 
-// ScanSystem() menu items
-// The first three are from enum PlanetScanTypes in planets.h
-enum ScanMenuItems
-{
-	EXIT_SCAN = NUM_SCAN_TYPES,
-	AUTO_SCAN,
-	DISPATCH_SHUTTLE,
-};
-
 // Begin mouse-centric code chunk
 
 static POINT
