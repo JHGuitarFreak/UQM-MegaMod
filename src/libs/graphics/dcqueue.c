@@ -387,6 +387,13 @@ TFB_FlushGraphics (void)
 	static int fps = 0;
 	BOOLEAN livelock_deterrence;
 
+	int lines = 0;
+	int rects = 0;
+	int images = 0;
+	int fimages = 0;
+	int fchars = 0;
+
+
 	// This is technically a locking violation on DrawCommandQueue.Size,
 	// but it is likely to not be very destructive.
 	if (DrawCommandQueue.Size == 0)
@@ -442,6 +449,8 @@ TFB_FlushGraphics (void)
 		if (!TFB_DrawCommandQueue_Pop (&DC))
 		{
 			// the Queue is now empty.
+			log_add(log_User, "%d draw commands executed: %d lines, %d rects, %d images, %d filled images, %d font chars",
+				commands_handled, lines, rects, images, fimages, fchars);
 			break;
 		}
 
@@ -472,6 +481,8 @@ TFB_FlushGraphics (void)
 				const int x = cmd->x;
 				const int y = cmd->y;
 
+				images++;
+
 				TFB_DrawCanvas_Image (DC_image, x, y,
 						cmd->scale, cmd->scaleMode, cmd->colormap,
 						cmd->drawMode,
@@ -500,6 +511,8 @@ TFB_FlushGraphics (void)
 				TFB_Image *DC_image = cmd->image;
 				const int x = cmd->x;
 				const int y = cmd->y;
+
+				fimages++;
 
 				TFB_DrawCanvas_FilledImage (DC_image, x, y,
 						cmd->scale, cmd->scaleMode, cmd->color,
@@ -530,6 +543,8 @@ TFB_FlushGraphics (void)
 				const int x = cmd->x;
 				const int y = cmd->y;
 
+				fchars++;
+
 				TFB_DrawCanvas_FontChar (DC_char, cmd->backing, x, y,
 						cmd->drawMode, TFB_GetScreenCanvas (cmd->destBuffer));
 
@@ -552,6 +567,8 @@ TFB_FlushGraphics (void)
 			{
 				TFB_DrawCommand_Line *cmd = &DC.data.line;
 
+				lines++;
+
 				if (cmd->destBuffer == TFB_SCREEN_MAIN)
 				{
 					RECT r;
@@ -572,6 +589,8 @@ TFB_FlushGraphics (void)
 			case TFB_DRAWCOMMANDTYPE_RECTANGLE:
 			{
 				TFB_DrawCommand_Rect *cmd = &DC.data.rect;
+
+				rects++;
 
 				if (cmd->destBuffer == TFB_SCREEN_MAIN)
 					TFB_BBox_RegisterRect (&cmd->rect);
