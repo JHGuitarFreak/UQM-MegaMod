@@ -216,7 +216,7 @@ draw_engine_menu (void)
 
 	// Lander View Style
 	UQM_ConsComboChar (ImStr (GEN_ENG_STR_BASE + 35), pc_or_3do,
-			&optSuperPC, "mm.landerStyle", false);
+			&optLanderView, "mm.landerStyle", false);
 
 	ImGui_NewLine ();
 
