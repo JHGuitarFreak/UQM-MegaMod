@@ -449,8 +449,8 @@ TFB_FlushGraphics (void)
 		{
 			// the Queue is now empty.
 #ifdef DEBUG_DCQ
-			log_add(log_User, "%d draw commands executed: %d lines, %d rects,
-					%d images, %d filled images, %d font chars",
+			log_add(log_User, "%d draw commands executed: %d lines, %d rects, "
+					"%d images, %d filled images, %d font chars",
 					commands_handled, lines, rects, images, fimages, fchars);
 #endif
 			break;
