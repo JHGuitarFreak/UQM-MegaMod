@@ -1321,7 +1321,7 @@ change_res (WIDGET_TEXTENTRY *self)
 #define NUM_STEPS 20
 #define X_STEP (SCREEN_WIDTH / NUM_STEPS)
 #define Y_STEP (SCREEN_HEIGHT / NUM_STEPS)
-#define MENU_FRAME_RATE (ONE_SECOND / 60)
+#define SETUPMENU_FRAME_RATE (ONE_SECOND / 60)
 
 #define DEVICE_START 87
 #define UPGRADE_START 112
@@ -1752,8 +1752,8 @@ DoSetupMenu (SETUP_MENU_STATE *pInputState)
 		Widget_Event (WIDGET_EVENT_DELETE);
 	}
 
-	SleepThreadUntil (pInputState->NextTime + MENU_FRAME_RATE);
-	pInputState->NextTime = GetTimeCounter ();
+	SleepThreadUntil (pInputState->NextTime);
+	pInputState->NextTime = GetTimeCounter () + SETUPMENU_FRAME_RATE;
 	return !((GLOBAL (CurrentActivity) & CHECK_ABORT) || (next == NULL));
 }
 
@@ -1789,7 +1789,7 @@ OnTextEntryFrame (TEXTENTRY_STATE *pTES)
 	redraw_menu ();
 
 	SleepThreadUntil (pTES->NextTime);
-	pTES->NextTime = GetTimeCounter () + MENU_FRAME_RATE;
+	pTES->NextTime = GetTimeCounter () + SETUPMENU_FRAME_RATE;
 
 	return TRUE; // continue
 }
@@ -1810,7 +1810,7 @@ OnTextEntryEvent (WIDGET_TEXTENTRY *widget)
 
 	// text entry setup
 	tes.Initialized = FALSE;
-	tes.NextTime = GetTimeCounter () + MENU_FRAME_RATE;
+	tes.NextTime = GetTimeCounter () + SETUPMENU_FRAME_RATE;
 	tes.BaseStr = widget->value;
 	tes.MaxSize = widget->maxlen;
 	tes.CursorPos = widget->cursor_pos;
