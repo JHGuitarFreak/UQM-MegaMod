@@ -50,6 +50,8 @@ static COUNT next_plot = ~0;
 #define QUASI_CENTER 5000
 #define CALC_VORTEX(a) ((a * VORTEX_SCALE) + QUASI_CENTER)
 
+#define SQ_DIST(a,b) ((a * a) + (b * b))
+
 PORTAL_LOCATION portal_map[NUM_HYPER_VORTICES + 1] = { 0 };
 static PORTAL_LOCATION portalmap_array[NUM_HYPER_VORTICES + 1] =
 	{
@@ -896,13 +898,13 @@ Plotify (STAR_DESC *starmap, STAR_DESC *star)
 
 #ifdef DEBUG_STARSEED
 		log_add (log_Debug, "Melnorme %d swapping %d %d at %d.%d : %d.%d for "
-			"%d %d at %d.%d : %d.%d",
-			star->Index - MELNORME0_DEFINED, star->Prefix, star->Postfix,
-			star->star_pt.x / 10, star->star_pt.x % 10,
-			star->star_pt.y / 10, star->star_pt.y % 10,
-			starmap[j].Prefix, starmap[j].Postfix,
-			starmap[j].star_pt.x / 10, starmap[j].star_pt.x % 10,
-			starmap[j].star_pt.y / 10, starmap[j].star_pt.y % 10);
+				"%d %d at %d.%d : %d.%d",
+				star->Index - MELNORME0_DEFINED, star->Prefix, star->Postfix,
+				star->star_pt.x / 10, star->star_pt.x % 10,
+				star->star_pt.y / 10, star->star_pt.y % 10,
+				starmap[j].Prefix, starmap[j].Postfix,
+				starmap[j].star_pt.x / 10, starmap[j].star_pt.x % 10,
+				starmap[j].star_pt.y / 10, starmap[j].star_pt.y % 10);
 #endif
 
 		starmap[j].Prefix = star->Prefix;
@@ -1407,23 +1409,32 @@ SeedQuasispace (PORTAL_LOCATION *portalmap, PLOT_LOCATION *plotmap,
 	// NUM_HYPER_VORTICES is the Arilou Homeworld, but no reason to move it
 	for (i = 0; i < NUM_HYPER_VORTICES; i++)
 	{
+		COORD dx, dy;
+		COORD lo_calc, hi_calc;
+
 		do
 		{
 			valid = TRUE;
+
 			// Place a portal near, but not too near, SOL first.
 			if (i == 0)
 			{
+				DWORD sq_dist;
+
 				rand_val = RandomContext_Random (StarGenRNG);
+
 				// I know this seems arbitrary but rand(256) * 9 gives a value
 				// between 0 and 2295.  Half of that is below 1147, the other
 				// half above.
 				// We locate the portal by up to 1147 (114.7) in any direction.
 				// Also note COORD is just SWORD and can be negative.
-				portalmap[i].star_pt = (POINT){
-						(COORD)LOBYTE (rand_val) * 9 +
-						plotmap[SOL_DEFINED].star_pt.x - 1147,
-						(COORD)HIBYTE (rand_val) * 9 +
-						plotmap[SOL_DEFINED].star_pt.y - 1147 };
+				lo_calc = (COORD)LOBYTE (rand_val) * 9;
+				hi_calc = (COORD)HIBYTE (rand_val) * 9;
+				dx = lo_calc + plotmap[SOL_DEFINED].star_pt.x - 1147;
+				dy = hi_calc + plotmap[SOL_DEFINED].star_pt.y - 1147;
+
+				portalmap[i].star_pt = MAKE_POINT (dx, dy);
+
 				// Take care of anything off the map (w/in 18.9) or too close
 				// to SOL.  Here, 250000 (50.0 squared) is the min distance
 				// squared from SOL to portal and 1000000 (100.0 squared) is
@@ -1431,26 +1442,15 @@ SeedQuasispace (PORTAL_LOCATION *portalmap, PLOT_LOCATION *plotmap,
 				// Note: as long as MIN_PORTAL > 1000 + 500 (1500) you don't
 				// have to check for other portals too close to SOL
 				// (as long as 500 is that limit).
+				dx = portalmap[i].star_pt.x - plotmap[SOL_DEFINED].star_pt.x;
+				dy = portalmap[i].star_pt.y - plotmap[SOL_DEFINED].star_pt.y;
+				sq_dist = SQ_DIST (dx, dy);
+
 				if ((portalmap[i].star_pt.x < 189) ||
 					(portalmap[i].star_pt.x > MAX_X_UNIVERSE - 189) ||
 					(portalmap[i].star_pt.y < 189) ||
 					(portalmap[i].star_pt.y > MAX_Y_UNIVERSE - 189) ||
-					((portalmap[i].star_pt.x -
-						plotmap[SOL_DEFINED].star_pt.x) *
-						(portalmap[i].star_pt.x -
-							plotmap[SOL_DEFINED].star_pt.x) +
-						(portalmap[i].star_pt.y -
-							plotmap[SOL_DEFINED].star_pt.y) *
-						(portalmap[i].star_pt.y -
-							plotmap[SOL_DEFINED].star_pt.y) < 250000) ||
-					((portalmap[i].star_pt.x -
-						plotmap[SOL_DEFINED].star_pt.x) *
-						(portalmap[i].star_pt.x -
-							plotmap[SOL_DEFINED].star_pt.x) +
-						(portalmap[i].star_pt.y -
-							plotmap[SOL_DEFINED].star_pt.y) *
-						(portalmap[i].star_pt.y -
-							plotmap[SOL_DEFINED].star_pt.y) > 1000000))
+					(sq_dist < 250000) || (sq_dist > 1000000))
 				{
 					valid = FALSE;
 					continue;
@@ -1459,25 +1459,26 @@ SeedQuasispace (PORTAL_LOCATION *portalmap, PLOT_LOCATION *plotmap,
 			else
 			{	// Place a portal, make sure it is MIN_PORTAL from the others
 				rand_val = RandomContext_Random (StarGenRNG);
+
 				// Squeeze gently at the sides to prevent being close to
 				// map edges.  This should give a value between
 				// 189 [0] and 9810 [255].
 				// ([rnd] 255 * 9999 / 265 = 9621) + 189 = 9810
 				// (or 189 below the top)
-				portalmap[i].star_pt = (POINT){ LOBYTE (rand_val) *
-						MAX_X_UNIVERSE / 265 + 189,
-						HIBYTE (rand_val) * MAX_Y_UNIVERSE / 265 + 189 };
+				lo_calc = LOBYTE (rand_val) * MAX_X_UNIVERSE / 265 + 189;
+				hi_calc = HIBYTE (rand_val) * MAX_Y_UNIVERSE / 265 + 189;
+
+				portalmap[i].star_pt = MAKE_POINT (lo_calc, hi_calc);
+
 				for (j = 0; j < i; j++)
 				{
-					if ((portalmap[i].star_pt.x - portalmap[j].star_pt.x) *
-						(portalmap[i].star_pt.x - portalmap[j].star_pt.x) +
-						(portalmap[i].star_pt.y - portalmap[j].star_pt.y) *
-						(portalmap[i].star_pt.y - portalmap[j].star_pt.y) <
-						MIN_PORTAL * MIN_PORTAL)
-					{
+					dx = portalmap[i].star_pt.x - portalmap[j].star_pt.x;
+					dy = portalmap[i].star_pt.y - portalmap[j].star_pt.y;
+
+					if (SQ_DIST (dx, dy) < MIN_PORTAL * MIN_PORTAL)
 						valid = FALSE;
-					}
 				}
+
 				if (!valid)
 					continue;
 			}
@@ -1487,43 +1488,41 @@ SeedQuasispace (PORTAL_LOCATION *portalmap, PLOT_LOCATION *plotmap,
 				portalmap[i].star_pt.y <= 0 ||
 				portalmap[i].star_pt.y >= MAX_Y_UNIVERSE)
 			{
-				log_add (log_Debug, "BAD Quasi Portal %c at %05.1f : %05.1f, %s",
-					'A' + i, (float)portalmap[i].star_pt.x / 10,
-					(float)portalmap[i].star_pt.y / 10,
-					"but no star found with FindNearestStar.\n");
+				log_add (log_Debug, "BAD Quasi Portal %c at %05.1f : %05.1f, "
+						"but no star found with FindNearestStar.\n",
+						'A' + i, (float)portalmap[i].star_pt.x / 10,
+						(float)portalmap[i].star_pt.y / 10);
+
 				valid = FALSE;
 				continue;
 			}
 
 			// Find the nearest constellation name to assign to this portal
-			portalmap[i].nearest_star = FindNearestConstellation
-			(star_array, portalmap[i].star_pt);
+			portalmap[i].nearest_star =
+					FindNearestConstellation (star_array, portalmap[i].star_pt);
+
 			if (!portalmap[i].nearest_star)
 			{
-				log_add (log_Debug, "BAD Quasi Portal %c at %05.1f : %05.1f, %s",
-					'A' + i, (float)portalmap[i].star_pt.x / 10,
-					(float)portalmap[i].star_pt.y / 10,
-					"but no star found with FindNearestStar.\n");
+				log_add (log_Debug, "BAD Quasi Portal %c at %05.1f : %05.1f, "
+						"but no star found with FindNearestStar.\n",
+						'A' + i, (float)portalmap[i].star_pt.x / 10,
+						(float)portalmap[i].star_pt.y / 10);
 				valid = FALSE;
 				continue;
 			}
 
-			if ((portalmap[i].nearest_star->star_pt.x -
-				portalmap[i].star_pt.x) *
-				(portalmap[i].nearest_star->star_pt.x -
-					portalmap[i].star_pt.x) +
-				(portalmap[i].nearest_star->star_pt.y -
-					portalmap[i].star_pt.y) *
-				(portalmap[i].nearest_star->star_pt.y -
-					portalmap[i].star_pt.y) < 400)
+			dx = portalmap[i].nearest_star->star_pt.x - portalmap[i].star_pt.x;
+			dy = portalmap[i].nearest_star->star_pt.y - portalmap[i].star_pt.y;
+
+			if (SQ_DIST (dx, dy) < 400)
 			{
 #ifdef DEBUG_STARSEED
 				log_add (log_Debug, "Picked Quasi Portal %c at %05.1f : %05.1f, ",
-					'A' + i, (float)portalmap[i].star_pt.x / 10,
-					(float)portalmap[i].star_pt.y / 10);
+						'A' + i, (float)portalmap[i].star_pt.x / 10,
+						(float)portalmap[i].star_pt.y / 10);
 				log_add (log_Debug, "nearest star found at %05.1f : %05.1f, ",
-					(float)portalmap[i].nearest_star->star_pt.x / 10,
-					(float)portalmap[i].nearest_star->star_pt.y / 10);
+						(float)portalmap[i].nearest_star->star_pt.x / 10,
+						(float)portalmap[i].nearest_star->star_pt.y / 10);
 				log_add (log_Debug, "portal TOO CLOSE to star.\n");
 #endif
 				valid = FALSE;
@@ -1539,28 +1538,29 @@ SeedQuasispace (PORTAL_LOCATION *portalmap, PLOT_LOCATION *plotmap,
 		{
 			valid = TRUE;
 			rand_val = RandomContext_Random (StarGenRNG);
-			portalmap[i].quasi_pt = (POINT)
-			{ (LOBYTE (rand_val) * 51 / 256 - 25) * VORTEX_SCALE + 5000,
-			(HIBYTE (rand_val) * 51 / 256 - 25) * VORTEX_SCALE + 5000 };
+
+			lo_calc = (LOBYTE (rand_val) * 51 / 256 - 25);
+			hi_calc = (HIBYTE (rand_val) * 51 / 256 - 25);
+
+			portalmap[i].quasi_pt.x = lo_calc * VORTEX_SCALE + QUASI_CENTER;
+			portalmap[i].quasi_pt.y = hi_calc * VORTEX_SCALE + QUASI_CENTER;
+
+			//printPt (portalmap[i].quasi_pt, "portalmap[i].quasi_pt");
+
 			for (j = 0; j < i; j++)
 			{
-				if ((portalmap[i].quasi_pt.x - portalmap[j].quasi_pt.x) *
-					(portalmap[i].quasi_pt.x - portalmap[j].quasi_pt.x) +
-					(portalmap[i].quasi_pt.y - portalmap[j].quasi_pt.y) *
-					(portalmap[i].quasi_pt.y - portalmap[j].quasi_pt.y) <
-					MIN_VORTEX * MIN_VORTEX)
-				{
+				dx = portalmap[i].quasi_pt.x - portalmap[j].quasi_pt.x;
+				dy = portalmap[i].quasi_pt.y - portalmap[j].quasi_pt.y;
+
+				if (SQ_DIST (dx, dy) < MIN_VORTEX * MIN_VORTEX)
 					valid = FALSE;
-				}
 			}
-			if ((portalmap[i].quasi_pt.x - 5000) *
-				(portalmap[i].quasi_pt.x - 5000) +
-				(portalmap[i].quasi_pt.y - 5000) *
-				(portalmap[i].quasi_pt.y - 5000) <
-				MIN_VORTEX * MIN_VORTEX)
-			{
+
+			dx = portalmap[i].quasi_pt.x - QUASI_CENTER;
+			dy = portalmap[i].quasi_pt.y - QUASI_CENTER;
+
+			if (SQ_DIST (dx, dy) < MIN_VORTEX * MIN_VORTEX)
 				valid = FALSE;
-			}
 		}
 	}
 
@@ -1575,7 +1575,7 @@ SeedQuasispace (PORTAL_LOCATION *portalmap, PLOT_LOCATION *plotmap,
 			for (j = i + 1; j < NUM_HYPER_VORTICES; j++)
 			{
 				if (portalmap[i].quasi_pt.y > portalmap[j].quasi_pt.y ||
-					(portalmap[i].quasi_pt.y == portalmap[j].quasi_pt.y &&
+						(portalmap[i].quasi_pt.y == portalmap[j].quasi_pt.y &&
 						portalmap[i].quasi_pt.x > portalmap[j].quasi_pt.x))
 				{
 					valid = FALSE;
@@ -1708,50 +1708,14 @@ PlotIdStrToIndex (const char *plotIdStr)
 	return found->id;
 }
 
-static COUNT
-Jitter (COUNT str, UWORD rand_val)
-{
-	return (str * (SPHERE_RADIUS_INCREMENT / 2) *
-			(255 - (COUNT) sqrt (rand_val)) / 256) * 2 / 3;
-}
-
-static void
-JitDebug (FLEET_INFO *FleetPtr, UWORD rand_val_x, UWORD rand_val_y)
-{
-	static const char * const fleet_name[] =
-			{"ERROR", "Arilou", "CHMMR", "Earthling", "Orz", "Pkunk",
-			"Shofixti", "Spathi", "Supox", "Thraddash", "Utwig", "VUX",
-			"Yehat", "Melnorme", "Druuge", "Ilwrath", "Mycon", "Slylandro",
-			"Umgah", "Ur Quan", "ZoqFotPik", "Syreen", "Kohr Ah",
-			"Androsynth", "Chenjesu", "Mmrnmhrm"};
-	COUNT str = (FleetPtr->actual_strength > 0 ?
-			FleetPtr->actual_strength :
-			WarEraStrength (FleetPtr->SpeciesID));
-	fprintf (stderr, "%s Fleet %d: Actual Str %d; WarEra Str %d; ",
-			fleet_name[FleetPtr->SpeciesID > 25 ? 0 : FleetPtr->SpeciesID],
-			FleetPtr->SpeciesID,
-			FleetPtr->actual_strength * SPHERE_RADIUS_INCREMENT / 2,
-			WarEraStrength (FleetPtr->SpeciesID) * SPHERE_RADIUS_INCREMENT / 2);
-	fprintf (stderr, "Rand X %d (%d); Rand Y %d (%d)\n",
-			rand_val_x, (255 - (COUNT) sqrt (rand_val_x)),
-			rand_val_y, (255 - (COUNT) sqrt (rand_val_y)));
-	fprintf (stderr, "		Jit X %d%% Jit Y %d%%; (Jit X %d Jit Y %d)  ",
-			(255 - (COUNT) sqrt (rand_val_x)) * 67 / 256,
-			(255 - (COUNT) sqrt (rand_val_y)) * 67 / 256,
-			Jitter (str, rand_val_x),
-			Jitter (str, rand_val_y));
-	fprintf (stderr, "%05.1f : %05.1f  units.\n",
-			(float) Jitter (str, rand_val_x) / 10,
-			(float) Jitter (str, rand_val_y) / 10);
-}
-
 static POINT
 DefaultFleetLocation (SPECIES_ID SpeciesID, COUNT visit)
 {
 	POINT war_loc[] = { WAR_ERA_LOCATIONS };
+
 #ifdef DEBUG_STARSEED
-	fprintf (stderr, "Seeding hard coded location for fleet %d (plot %d).\n",
-			SpeciesID, visit);
+	log_add (log_Debug, "Seeding hard coded location for fleet %d (plot %d).\n",
+		SpeciesID, visit);
 #endif
 
 	if (visit == WAR_ERA)
@@ -1762,60 +1726,60 @@ DefaultFleetLocation (SPECIES_ID SpeciesID, COUNT visit)
 	// as initial fleet positions are loaded from the ship files.
 	switch (SpeciesID)
 	{
-		case CHMMR_ID:
-				return (POINT) { 577, 2509}; // Homeworld
-		case PKUNK_ID:
-			if (visit == YEHAT_DEFINED)
-				return (POINT) {4970,  400}; // Rejoin Yehat
-			else
-				return (POINT) { 502,  401}; // Return homeworld
-		case SHOFIXTI_ID:
-			return (POINT) {2908,  269}; // Reborn at homeworld
-		case SUPOX_ID:
-			if (visit == SAMATRA_DEFINED)
-				return (POINT) {6479, 7541}; // Attack Kohr-Ah
-			else
-				return (POINT) {7468, 9246}; // Return homeworld
-		case THRADDASH_ID:
-			if (visit == SAMATRA_DEFINED)
-				return (POINT) {4879, 7201}; // Attack Kohr-Ah
-			else
-				return (POINT) {2535, 8358}; // Return homeworld
-		case UTWIG_ID:
-			if (visit == SAMATRA_DEFINED)
-				return (POINT) {7208, 7000}; // Attack Kohr-Ah
-			else
-				return (POINT) {8534, 8797}; // Return homeworld
-		case YEHAT_ID:
-			if (visit == YEHAT_DEFINED)
-				return (POINT) {5150,    0}; // Here there be rebels
-			else
-				return (POINT) {4970,   40}; // Filthy Royalists
-		case ILWRATH_ID:
-			if (visit == THRADD_DEFINED)
-				return (POINT) {2500, 8070}; // Thraddash/Ilwrath zone
-			else if (visit == PKUNK_DEFINED)
-				return (POINT) {  48, 1700}; // Attacking Pkunk (unused?)
-			else
-				return (POINT) { 215, 3630}; // Homeworld (extended lore)
-		case MYCON_ID:
-			if (visit == MYCON_TRAP_DEFINED)
-				return (POINT) {6858,  577}; // Goin to the party
-			else
-				return (POINT) {6392, 2200}; // Going back home
-		case UMGAH_ID:
-			if (visit == SAMATRA_DEFINED)
-				return (POINT) {5288, 4892}; // Compelled to seek death
-		case SYREEN_ID:
-			if (visit == MYCON_TRAP_DEFINED)
-				return (POINT) {6858,  577}; // Goin to the party
-			else
-				return (POINT) {4125, 3770}; // Going back home
-		default:
-			fprintf (stderr, "%s %d / plot %d combo.\n",
-					"DefaultFleetLocation called with bad fleet",
-					SpeciesID, visit);
-			return (POINT) {0, 0};
+	case CHMMR_ID:
+		return (POINT) { 577, 2509 }; // Homeworld
+	case PKUNK_ID:
+		if (visit == YEHAT_DEFINED)
+			return (POINT) { 4970, 400 }; // Rejoin Yehat
+		else
+			return (POINT) { 502, 401 }; // Return homeworld
+	case SHOFIXTI_ID:
+		return (POINT) { 2908, 269 }; // Reborn at homeworld
+	case SUPOX_ID:
+		if (visit == SAMATRA_DEFINED)
+			return (POINT) { 6479, 7541 }; // Attack Kohr-Ah
+		else
+			return (POINT) { 7468, 9246 }; // Return homeworld
+	case THRADDASH_ID:
+		if (visit == SAMATRA_DEFINED)
+			return (POINT) { 4879, 7201 }; // Attack Kohr-Ah
+		else
+			return (POINT) { 2535, 8358 }; // Return homeworld
+	case UTWIG_ID:
+		if (visit == SAMATRA_DEFINED)
+			return (POINT) { 7208, 7000 }; // Attack Kohr-Ah
+		else
+			return (POINT) { 8534, 8797 }; // Return homeworld
+	case YEHAT_ID:
+		if (visit == YEHAT_DEFINED)
+			return (POINT) { 5150, 0 }; // Here there be rebels
+		else
+			return (POINT) { 4970, 40 }; // Filthy Royalists
+	case ILWRATH_ID:
+		if (visit == THRADD_DEFINED)
+			return (POINT) { 2500, 8070 }; // Thraddash/Ilwrath zone
+		else if (visit == PKUNK_DEFINED)
+			return (POINT) { 48, 1700 }; // Attacking Pkunk (unused?)
+		else
+			return (POINT) { 215, 3630 }; // Homeworld (extended lore)
+	case MYCON_ID:
+		if (visit == MYCON_TRAP_DEFINED)
+			return (POINT) { 6858, 577 }; // Goin to the party
+		else
+			return (POINT) { 6392, 2200 }; // Going back home
+	case SYREEN_ID:
+		if (visit == MYCON_TRAP_DEFINED)
+			return (POINT) { 6858, 577 }; // Goin to the party
+		else
+			return (POINT) { 4125, 3770 }; // Going back home
+	case UMGAH_ID:
+		if (visit == SAMATRA_DEFINED)
+			return (POINT) { 5288, 4892 }; // Compelled to seek death
+		// Fall through
+	default:
+		log_add (log_Debug, "DefaultFleetLocation called with bad fleet "
+				"%d / plot %d combo.\n", SpeciesID, visit);
+		return (POINT) { 0, 0 };
 	}
 }
 
@@ -1825,68 +1789,6 @@ WarEraStrength (SPECIES_ID SpeciesID)
 	COUNT strengths[] = { WAR_ERA_STRENGTHS };
 
 	return strengths[SpeciesID - 1] / SPHERE_RADIUS_INCREMENT * 2;
-}
-
-static COUNT
-Homeworld (SPECIES_ID SpeciesID)
-{
-	switch (SpeciesID)
-	{
-		case ARILOU_ID:
-			return ARILOU_DEFINED;
-		case CHMMR_ID:
-			return CHMMR_DEFINED;
-		case EARTHLING_ID:
-			return SOL_DEFINED;
-		case ORZ_ID:
-			return ORZ_DEFINED;
-		case PKUNK_ID:
-			return PKUNK_DEFINED;
-		case SHOFIXTI_ID:
-			return SHOFIXTI_DEFINED;
-		case SPATHI_ID:
-			return SPATHI_DEFINED;
-		case SUPOX_ID:
-			return SUPOX_DEFINED;
-		case THRADDASH_ID:
-			return THRADD_DEFINED;
-		case UTWIG_ID:
-			return UTWIG_DEFINED;
-		case VUX_ID:
-			return VUX_DEFINED;
-		case YEHAT_ID:
-			return YEHAT_DEFINED;
-		case MELNORME_ID:
-			return MELNORME1_DEFINED; // I have my reasons
-		case DRUUGE_ID:
-			return DRUUGE_DEFINED;
-		case ILWRATH_ID:
-			return ILWRATH_DEFINED;
-		case MYCON_ID:
-			return MYCON_DEFINED;
-		case SLYLANDRO_ID:
-			return SLYLANDRO_DEFINED;
-		case UMGAH_ID:
-			return TALKING_PET_DEFINED;
-		case UR_QUAN_ID:
-			return SAMATRA_DEFINED;
-		case ZOQFOTPIK_ID:
-			return ZOQFOT_DEFINED;
-		case SYREEN_ID:
-			return SYREEN_DEFINED;
-		case KOHR_AH_ID:
-			return SAMATRA_DEFINED;
-		case ANDROSYNTH_ID:
-			return ANDROSYNTH_DEFINED;
-		case CHENJESU_ID:
-			return CHMMR_DEFINED;
-		case MMRNMHRM_ID:
-			return MOTHER_ARK_DEFINED;
-		default:
-			fprintf(stderr, "Homeworld %s %d.\n",
-					"(Fleet ID) called with bad fleet ID", SpeciesID);
-			return NUM_PLOTS;
-	}
 }
 
 static void
@@ -1900,44 +1802,59 @@ SeedDEBUG (void)
 	COUNT decisec;
 	clock_t start_clock;
 	BOOLEAN myRNG = false;
+
 	for (decisec = 0; decisec < 100; decisec++)
 		histogram[decisec] = 0;
 
 	if (!StarGenRNG)
 	{
-		fprintf (stderr, "****Seed Debug Creating a STAR GEN RNG****\n");
 		StarGenRNG = RandomContext_New ();
 		myRNG = true;
 	}
+
 	RandomContext_SeedRandom (StarGenRNG, 123456);
+
 	for (optCustomSeed = START; optCustomSeed < (START + SAMPLE_SIZE);
-		optCustomSeed++)
+			optCustomSeed++)
 	{
 		start_clock = clock ();
-		fprintf (stderr, "\n\n\nStarting seed %d... ", optCustomSeed);
+
+		log_add (log_Debug, "\n\n\nStarting seed %d... ", optCustomSeed);
+
 		InitPlot (plot_map);
-		fprintf (stderr, "seeding stars %d... ", optCustomSeed);
+
+		log_add (log_Debug, "seeding stars %d... ", optCustomSeed);
+
 		SeedStarmap (star_array);
-		fprintf (stderr, "seeding plots %d... ", optCustomSeed);
+
+		log_add (log_Debug, "seeding plots %d... ", optCustomSeed);
+
 		if (SeedPlot (plot_map, star_array) < NUM_PLOTS)
 		{
-			fprintf (stderr, "Failed to seed %d. ", optCustomSeed);
+			log_add (log_Debug, "Failed to seed %d. ", optCustomSeed);
 			decisec = 98;
 		}
 		else
 			decisec = (double)(clock () - start_clock) / 100000;
-		fprintf (stderr, "Complete %6.6f seconds.\n",
-			(double)(clock () - start_clock) / 1000000);
+
+		log_add (log_Debug, "Complete %6.6f seconds.\n",
+				(double)(clock () - start_clock) / 1000000);
+
 		if (decisec > 99)
 			decisec = 99;
+
 		histogram[decisec]++;
 	}
+
 	for (decisec = 0; decisec < 100; decisec++)
 	{
-		if (decisec % 10 == 0) fprintf (stderr, "\n");
-		fprintf (stderr, "%3d ", histogram[decisec]);
+		if (decisec % 10 == 0)
+			log_add (log_Debug, "\n");
+		log_add (log_Debug, "%3d ", histogram[decisec]);
 	}
+
 	optCustomSeed = save;
+
 	if (StarGenRNG && myRNG)
 	{
 		RandomContext_Delete (StarGenRNG);
@@ -1952,7 +1869,7 @@ InitStarseed (BOOLEAN newgame)
 
 #ifdef DEBUG_STARSEED_TRACE_V
 	SeedDEBUG ();
-	fprintf (stderr, "CurrentActivity %d\n", GLOBAL (CurrentActivity));
+	log_add (log_Debug, "CurrentActivity %d\n", GLOBAL (CurrentActivity));
 #endif
 
 	DefaultStarmap (star_array);
@@ -2044,7 +1961,7 @@ InitStarseed (BOOLEAN newgame)
 
 		if (!SeedQuasispace (portal_map, plot_map, star_array))
 		{
-			log_add (log_Debug, "Seed Quasisapce Failed.");
+			log_add (log_Debug, "Seed QuasiSpace Failed.");
 
 			if (StarGenRNG)
 				RandomContext_Delete (StarGenRNG);
@@ -2078,19 +1995,67 @@ InitStarseed (BOOLEAN newgame)
 	return (TRUE);
 }
 
-void
-SeedFleet (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap)
+static COUNT
+Homeworld (SPECIES_ID SpeciesID)
 {
-	if ((!StarSeed) || (optSeedType == OPTVAL_MRQ))
-		return;
-	if (!FleetPtr || !plotmap)
+	switch (SpeciesID)
 	{
-		log_add (log_Debug, "SeedFleet called with NULL PTR(s).\n");
-		return;
+	case ARILOU_ID:
+		return ARILOU_DEFINED;
+	case CHMMR_ID:
+		return CHMMR_DEFINED;
+	case EARTHLING_ID:
+		return SOL_DEFINED;
+	case ORZ_ID:
+		return ORZ_DEFINED;
+	case PKUNK_ID:
+		return PKUNK_DEFINED;
+	case SHOFIXTI_ID:
+		return SHOFIXTI_DEFINED;
+	case SPATHI_ID:
+		return SPATHI_DEFINED;
+	case SUPOX_ID:
+		return SUPOX_DEFINED;
+	case THRADDASH_ID:
+		return THRADD_DEFINED;
+	case UTWIG_ID:
+		return UTWIG_DEFINED;
+	case VUX_ID:
+		return VUX_DEFINED;
+	case YEHAT_ID:
+		return YEHAT_DEFINED;
+	case MELNORME_ID:
+		return MELNORME1_DEFINED; // I have my reasons
+	case DRUUGE_ID:
+		return DRUUGE_DEFINED;
+	case ILWRATH_ID:
+		return ILWRATH_DEFINED;
+	case MYCON_ID:
+		return MYCON_DEFINED;
+	case SLYLANDRO_ID:
+		return SLYLANDRO_DEFINED;
+	case UMGAH_ID:
+		return TALKING_PET_DEFINED;
+	case UR_QUAN_ID:
+		return SAMATRA_DEFINED;
+	case ZOQFOTPIK_ID:
+		return ZOQFOT_DEFINED;
+	case SYREEN_ID:
+		return SYREEN_DEFINED;
+	case KOHR_AH_ID:
+		return SAMATRA_DEFINED;
+	case ANDROSYNTH_ID:
+		return ANDROSYNTH_DEFINED;
+	case CHENJESU_ID:
+		return CHMMR_DEFINED;
+	case MMRNMHRM_ID:
+		return MOTHER_ARK_DEFINED;
+	default:
+		log_add (log_Debug,
+			"Homeworld (Fleet ID) called with bad fleet ID %d.\n",
+			SpeciesID);
+		return NUM_PLOTS;
 	}
-	FleetPtr->known_loc = SeedFleetLocation (FleetPtr, plotmap,
-			(FleetPtr->SpeciesID == ILWRATH_ID) ? PKUNK_DEFINED : HOME);
-	return;
 }
 
 static POINT
@@ -2149,6 +2114,47 @@ JitFifth (UWORD rand_val_x, UWORD rand_val_y)
 	pt.y = (rand_val_x + rand_val_y) % 5 ? 1 : -1;
 
 	return pt;
+}
+
+static COUNT
+Jitter (COUNT str, UWORD rand_val)
+{
+	return (str * (SPHERE_RADIUS_INCREMENT / 2) *
+			(255 - (COUNT) sqrt (rand_val)) / 256) * 2 / 3;
+}
+
+static void
+JitDebug (FLEET_INFO *FleetPtr, UWORD rand_val_x, UWORD rand_val_y)
+{
+	static const char * const fleet_name[] =
+			{"ERROR", "Arilou", "CHMMR", "Earthling", "Orz", "Pkunk",
+			"Shofixti", "Spathi", "Supox", "Thraddash", "Utwig", "VUX",
+			"Yehat", "Melnorme", "Druuge", "Ilwrath", "Mycon", "Slylandro",
+			"Umgah", "Ur Quan", "ZoqFotPik", "Syreen", "Kohr Ah",
+			"Androsynth", "Chenjesu", "Mmrnmhrm"};
+	COUNT str = (FleetPtr->actual_strength > 0 ?
+			FleetPtr->actual_strength :
+			WarEraStrength (FleetPtr->SpeciesID));
+
+	log_add (log_Debug, "%s Fleet %d: Actual Str %d; WarEra Str %d; ",
+			fleet_name[FleetPtr->SpeciesID > 25 ? 0 : FleetPtr->SpeciesID],
+			FleetPtr->SpeciesID,
+			FleetPtr->actual_strength * SPHERE_RADIUS_INCREMENT / 2,
+			WarEraStrength (FleetPtr->SpeciesID) * SPHERE_RADIUS_INCREMENT / 2);
+
+	log_add (log_Debug, "Rand X %d (%d); Rand Y %d (%d)\n",
+			rand_val_x, (255 - (COUNT) sqrt (rand_val_x)),
+			rand_val_y, (255 - (COUNT) sqrt (rand_val_y)));
+
+	log_add (log_Debug, "		Jit X %d%% Jit Y %d%%; (Jit X %d Jit Y %d)  ",
+			(255 - (COUNT) sqrt (rand_val_x)) * 67 / 256,
+			(255 - (COUNT) sqrt (rand_val_y)) * 67 / 256,
+			Jitter (str, rand_val_x),
+			Jitter (str, rand_val_y));
+
+	log_add (log_Debug, "%05.1f : %05.1f  units.\n",
+			(float) Jitter (str, rand_val_x) / 10,
+			(float) Jitter (str, rand_val_y) / 10);
 }
 
 POINT
@@ -2494,6 +2500,21 @@ SeedFleetLocation (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap, COUNT visit)
 	return (location);
 }
 
+void
+SeedFleet (FLEET_INFO *FleetPtr, PLOT_LOCATION *plotmap)
+{
+	if ((!StarSeed) || (optSeedType == OPTVAL_MRQ))
+		return;
+	if (!FleetPtr || !plotmap)
+	{
+		log_add (log_Debug, "SeedFleet called with NULL PTR(s).\n");
+		return;
+	}
+	FleetPtr->known_loc = SeedFleetLocation (FleetPtr, plotmap,
+			(FleetPtr->SpeciesID == ILWRATH_ID) ? PKUNK_DEFINED : HOME);
+	return;
+}
+
 static inline COUNT
 ShipIndex (SPECIES_ID SpeciesID)
 {
@@ -2529,24 +2550,36 @@ SeedShipMap (SPECIES_ID *map, int seed)
 	for (x = 0; x < NUM_CAPITALS; x++)
 	{
 		rand_val = RandomContext_Random (ShipGenRNG) % NUM_CAPITALS;
+
 		while (cMap[rand_val] != NUM_SPECIES_ID)
+		{
 			rand_val = (rand_val + 1) % NUM_CAPITALS;
+		}
+
 		cMap[rand_val] = capital[x];
 	}
 
 	for (x = 0; x < NUM_ESCORTS; x++)
 	{
 		rand_val = RandomContext_Random (ShipGenRNG) % NUM_ESCORTS;
+
 		while (eMap[rand_val] != NUM_SPECIES_ID)
+		{
 			rand_val = (rand_val + 1) % NUM_ESCORTS;
+		}
+
 		eMap[rand_val] = escort[x];
 	}
 
 	for (x = 0; x < NUM_SCOUTS; x++)
 	{
 		rand_val = RandomContext_Random (ShipGenRNG) % NUM_SCOUTS;
+
 		while (sMap[rand_val] != NUM_SPECIES_ID)
+		{
 			rand_val = (rand_val + 1) % NUM_SCOUTS;
+		}
+
 		sMap[rand_val] = scout[x];
 	}
 
@@ -2600,13 +2633,19 @@ SeedShip (SPECIES_ID SpeciesID, BOOLEAN loadWindow)
 	{
 		if (!loadWindow && optShipSeed)
 			return shipMap[index];
+
 		if (GLOBAL_SIS (ShipSeed) != 0)
 			target = shipWindowMap[index];
+
 		if (!optShipSeed)
 			return target;
+
 		for (index = 0; index < NUM_SHIPS; index++)
+		{
 			if (shipMap[index] == target)
 				break;
+		}
+
 		if (index < NUM_SHIPS)
 			return (ship[index]);
 	}
