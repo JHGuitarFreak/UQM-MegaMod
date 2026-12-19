@@ -393,7 +393,6 @@ TFB_FlushGraphics (void)
 	int fimages = 0;
 	int fchars = 0;
 
-
 	// This is technically a locking violation on DrawCommandQueue.Size,
 	// but it is likely to not be very destructive.
 	if (DrawCommandQueue.Size == 0)
@@ -449,8 +448,11 @@ TFB_FlushGraphics (void)
 		if (!TFB_DrawCommandQueue_Pop (&DC))
 		{
 			// the Queue is now empty.
-			log_add(log_User, "%d draw commands executed: %d lines, %d rects, %d images, %d filled images, %d font chars",
-				commands_handled, lines, rects, images, fimages, fchars);
+#ifdef DEBUG_DCQ
+			log_add(log_User, "%d draw commands executed: %d lines, %d rects,
+					%d images, %d filled images, %d font chars",
+					commands_handled, lines, rects, images, fimages, fchars);
+#endif
 			break;
 		}
 
