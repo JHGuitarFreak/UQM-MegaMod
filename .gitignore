@@ -325,3 +325,8 @@ CPackSourceConfig.cmake
 cmake-build-debug
 cmake-build-release
 .cmake
+
+*.keystore
+*.jks
+key.properties
+local.properties

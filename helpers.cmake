@@ -213,8 +213,8 @@ function (FetchOgg)
 	# Set variables
 	set (OGG_FOUND TRUE PARENT_SCOPE)
 	set (OGG_LIBRARIES ogg PARENT_SCOPE)
-	set (OGG_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/thirdparty/libogg/")
-	set (OGG_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/libogg/include/ogg/")
+	set (OGG_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/thirdparty/libogg/" PARENT_SCOPE)
+	set (OGG_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/libogg/include/ogg/" PARENT_SCOPE)
 	set (OGG_INCLUDE_DIRS
 			${OGG_LIBRARY}/include
 			${OGG_INCLUDE_DIR}
@@ -230,8 +230,8 @@ function (FetchVorbis)
 
 	FetchContent_Declare (
 			libvorbis
-			URL https://github.com/JHGuitarFreak/vorbis/archive/refs/tags/uqm-megamod.tar.gz
-			URL_HASH SHA256=1f51792ad82269317866c1f347ca4aa35bfbaade9ddab80dd3db9fd3d8fe094c
+			URL https://github.com/xiph/vorbis/releases/download/v1.3.7/libvorbis-1.3.7.tar.gz
+			URL_HASH SHA256=0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab
 			SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/libvorbis
 			DOWNLOAD_NO_PROGRESS TRUE
 	)

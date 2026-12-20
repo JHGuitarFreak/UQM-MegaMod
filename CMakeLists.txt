@@ -63,8 +63,9 @@ if (UQM_NETPLAY AND IS_WINDOWS)
 endif ()
 
 # Find/Fetch the dependencies
-
-find_package (PkgConfig QUIET)
+if (NOT ANDROID)
+	find_package (PkgConfig QUIET)
+endif ()
 
 if (PkgConfig_FOUND)
 	message (STATUS "Found pkg-config: ${PkgConfig_VERSION}")
