@@ -1524,7 +1524,7 @@ PropagateResults (void)
 	opts.nonStopOscill =    choices[CHOICE_NOSTOSCILL   ].selected;
 	opts.scopeStyle =       choices[CHOICE_OSCILLSTYLE  ].selected;
 	opts.hyperStars =       choices[CHOICE_ANIMHYPER    ].selected;
-	opts.landerView =      choices[CHOICE_LANDERSTYLE  ].selected;
+	opts.landerView =       choices[CHOICE_LANDERSTYLE  ].selected;
 	opts.planetTexture =    choices[CHOICE_PLNTEXTURE   ].selected;
 	opts.flagshipColor =    choices[CHOICE_FLAGSHIP     ].selected;
 	opts.noHQEncounters =   choices[CHOICE_CHCLEANHYPER ].selected;
