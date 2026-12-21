@@ -495,6 +495,49 @@ static void SetAutoPilot (HELEMENT hNode, POINT pt)
 #define ON_THE_GROUND   0
 
 void
+mineral_handling (ELEMENT *ElementPtr)
+{
+	if (ElementPtr->state_flags & APPEARING)
+	{
+		PRIMITIVE *pPrim;
+		POINT stampLoc;
+		EXTENT stampSize;
+		SIZE upperBorder, lowerBorder, leftBorder, rightBorder;
+
+		pPrim = &DisplayArray[ElementPtr->PrimIndex];
+		stampLoc = pPrim->Object.Stamp.origin;
+		stampSize = GetFrameBounds (pPrim->Object.Stamp.frame);
+
+		rightBorder = stampLoc.x + (stampSize.width >> 1);
+		leftBorder = stampLoc.x - (stampSize.width >> 1);
+
+		upperBorder = stampLoc.y - (stampSize.height >> 1);
+		lowerBorder = stampLoc.y + (stampSize.height >> 1);
+
+		if (rightBorder < 0 || leftBorder > MapSurface.width ||
+				lowerBorder < 0 || upperBorder > MapSurface.height)
+		{
+			STAMP helper;
+
+			helper.frame = ElementPtr->next.image.frame;
+			helper.origin = stampLoc;
+
+			if (rightBorder < RES_SCALE (1))
+				helper.origin.x = RES_SCALE (1);
+			else if (leftBorder > (MapSurface.width - RES_SCALE (1)))
+				helper.origin.x = MapSurface.width - RES_SCALE (1);
+
+			if (lowerBorder < RES_SCALE (1))
+				helper.origin.y = RES_SCALE (1);
+			else if (upperBorder > (MapSurface.height - RES_SCALE (1)))
+				helper.origin.y = MapSurface.height - RES_SCALE (1);
+
+			DrawStamp (&helper);
+		}
+	}
+}
+
+void
 object_animation (ELEMENT *ElementPtr)
 {
 	COUNT frame_index, angle;

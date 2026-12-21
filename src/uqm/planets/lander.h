@@ -99,6 +99,7 @@ extern void FreeLanderData (void);
 
 extern void MaskLanderGraphics (void);
 
+extern void mineral_handling (ELEMENT *ElementPtr);
 extern void object_animation (ELEMENT *ElementPtr);
 
 extern void SetLanderTakeoff (void);

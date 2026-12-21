@@ -1763,6 +1763,7 @@ GeneratePlanetSide (void)
 				NodeElementPtr->mass_points = HIBYTE (info.density)
 						- pSolarSysState->SysInfo.PlanetInfo.
 							PartiallyScavengedList[scan][num_nodes];
+				//NodeElementPtr->preprocess_func = mineral_handling;// TODO: uncomment at the end
 
 				NodeElementPtr->current.image.frame = SetAbsFrameIndex (
 						MiscDataFrame, (NUM_SCANDOT_TRANSITIONS * 2)
