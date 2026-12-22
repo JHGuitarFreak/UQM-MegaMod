@@ -32,6 +32,7 @@ draw_engine_menu (void)
 	static const char **slave_shields    = NULL;
 	static const char **sphere_tint      = NULL;
 	static const char **stats_display    = NULL;
+	static const char **lander_views     = NULL;
 
 	if (!pc_or_3do)
 	{
@@ -47,6 +48,7 @@ draw_engine_menu (void)
 		stats_display    = ImStrArr (GEN_ENG_STR_BASE +  9);
 		slave_shields    = ImStrArr (GEN_ENG_STR_BASE + 10);
 		sphere_tint      = ImStrArr (GEN_ENG_STR_BASE + 11);
+		lander_views     = ImStrArr (GEN_ENG_STR_BASE + 36);
 	}
 
 	if (!IN_MAIN_MENU)
@@ -215,8 +217,8 @@ draw_engine_menu (void)
 			&optTintPlanSphere, "mm.tintPlanSphere", false);
 
 	// Lander View Style
-	UQM_ConsComboChar (ImStr (GEN_ENG_STR_BASE + 35), pc_or_3do,
-			&optLanderView, "mm.landerStyle", false);
+	UQM_ComboChar (ImStr (GEN_ENG_STR_BASE + 35), lander_views, 4,
+			&optLanderView, "mm.landerView", false);
 
 	ImGui_NewLine ();
 
