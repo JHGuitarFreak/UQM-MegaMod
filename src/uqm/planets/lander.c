@@ -283,7 +283,14 @@ static POINT
 GetMousePlanetCoords (void)
 {
 	POINT lander;
-	POINT canvas = ScreenToCanvas (PlanetContext);
+	POINT canvas;
+
+	if (optLanderView == 1)
+		canvas = ScreenToCanvas (PlanetContext);
+	else if (optLanderView == 2)
+		canvas = ScreenToCanvas (SpaceContext);
+	else if (optLanderView == 3)
+		canvas = ScreenToCanvas (ScreenContext);
 
 	lander.x = (canvas.x - (MapSurface.width >> 1)) + curLanderLoc.x;
 	lander.y = (canvas.y - (MapSurface.height >> 1)) + curLanderLoc.y;
@@ -1480,6 +1487,8 @@ CheckObjectCollision (COUNT index)
 					}
 					else if (scan == ENERGY_SCAN)
 					{
+						KillAutopilot ();
+
 						// noop; handled by generation funcs, see below
 						if (optLanderView < 3)
 							DrawRadarArea ();
@@ -2828,7 +2837,16 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 
 	if (SetMouseContext (ScreenContext))
 	{
-		if ((optLanderView && MouseInContext (PlanetContext))
+		CONTEXT view_context;
+
+		if (optLanderView == 1)
+			view_context = PlanetContext;
+		else if (optLanderView == 2)
+			view_context = SpaceContext;
+		else if (optLanderView == 3)
+			view_context = ScreenContext;
+
+		if ((optLanderView && MouseInContext (view_context))
 			|| MouseInContext (ScanContext))
 		{
 			cursor = CURSOR_CROSSHAIR;
@@ -2838,7 +2856,8 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 
 		if (optMouseInput == 2)
 		{
-			if (optLanderView && MouseInContext (PlanetContext))
+
+			if (optLanderView && MouseInContext (view_context))
 			{
 				POINT mouse_pos = GetMousePlanetCoords ();
 				HELEMENT found_node = FindNearestNode (mouse_pos);
@@ -2849,7 +2868,8 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 				if (CurrentInputState.menu[MOUSE_BTN_LEFT])
 					SetAutoPilot (found_node, mouse_pos);
 			}
-			else if (MouseInContext (ScanContext))
+			
+			if (optLanderView < 2 && MouseInContext (ScanContext))
 			{
 				POINT mouse_pos = GetMouseScanCoords ();
 				HELEMENT found_node = FindNearestNode (mouse_pos);
