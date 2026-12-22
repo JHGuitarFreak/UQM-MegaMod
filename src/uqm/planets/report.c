@@ -53,10 +53,10 @@ DrawWholeScreenReportBorder (void)
 
 	r.corner.x = SAFE_X;
 	r.corner.y = SCREEN_HEIGHT - SAFE_Y - MAP_HEIGHT -
-			(MAP_BORDER_HEIGHT * 2) + RES_SCALE (1);
+			(MAP_BORDER_HEIGHT * 2) + SAFE_BOOL_SCL (2, 3);
 	r.extent.width = SPACE_WIDTH - NSAFE_NUM_SCL (1);
 	r.extent.height = MAP_HEIGHT + (MAP_BORDER_HEIGHT * 2) -
-			SAFE_BOOL_SCL (1, -2);
+			RES_SCALE (2);
 
 	if (!IS_HD)
 	{
@@ -72,7 +72,7 @@ DrawWholeScreenReportBorder (void)
 
 	r.corner.x = SIS_ORG_X - RES_SCALE (1);
 	r.corner.y = SCREEN_HEIGHT - SAFE_Y - MAP_HEIGHT - MAP_BORDER_HEIGHT +
-			RES_SCALE (1);
+			SAFE_NUM_SCL (1);
 	r.extent.width = SCALED_MAP_WIDTH + RES_SCALE (2);
 	r.extent.height = MAP_HEIGHT + RES_SCALE (2);
 
