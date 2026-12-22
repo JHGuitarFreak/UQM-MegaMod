@@ -284,13 +284,14 @@ GetMousePlanetCoords (void)
 {
 	POINT lander;
 	POINT canvas;
+	CONTEXT view_context = PlanetContext;
 
-	if (optLanderView == 1)
-		canvas = ScreenToCanvas (PlanetContext);
-	else if (optLanderView == 2)
-		canvas = ScreenToCanvas (SpaceContext);
+	if (optLanderView == 2)
+		view_context = SpaceContext;
 	else if (optLanderView == 3)
-		canvas = ScreenToCanvas (ScreenContext);
+		view_context = ScreenContext;
+
+	canvas = ScreenToCanvas (view_context);
 
 	lander.x = (canvas.x - (MapSurface.width >> 1)) + curLanderLoc.x;
 	lander.y = (canvas.y - (MapSurface.height >> 1)) + curLanderLoc.y;
@@ -2837,17 +2838,15 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 
 	if (SetMouseContext (ScreenContext))
 	{
-		CONTEXT view_context;
+		CONTEXT view_context = PlanetContext;
 
-		if (optLanderView == 1)
-			view_context = PlanetContext;
-		else if (optLanderView == 2)
+		if (optLanderView == 2)
 			view_context = SpaceContext;
 		else if (optLanderView == 3)
 			view_context = ScreenContext;
 
 		if ((optLanderView && MouseInContext (view_context))
-			|| MouseInContext (ScanContext))
+			|| (optLanderView < 2 && MouseInContext (ScanContext)))
 		{
 			cursor = CURSOR_CROSSHAIR;
 		}
@@ -2856,7 +2855,6 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 
 		if (optMouseInput == 2)
 		{
-
 			if (optLanderView && MouseInContext (view_context))
 			{
 				POINT mouse_pos = GetMousePlanetCoords ();
@@ -3206,7 +3204,7 @@ KillLanderCrewSeq (COUNT numKilled, BOOLEAN extraSFX)
 // Maps a temperature to a (0-7) hazard rating.
 // Thermal hazards aren't exposed to the user as a hazard number,
 // but the code still works with them that way.
-unsigned
+unsigned int
 GetThermalHazardRating (int temp)
 {
 	static const int tempBreakpoints[] =
@@ -3220,7 +3218,7 @@ GetThermalHazardRating (int temp)
 			return i;
 	}
 
-	return numBreakpoints;
+	return (unsigned int)numBreakpoints;
 }
 
 static BYTE
