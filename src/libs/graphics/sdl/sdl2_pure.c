@@ -381,12 +381,10 @@ TFB_Pure_UninitGraphics (void)
 {
 	UQM_ImGui_Shutdown ();
 
-	if (renderer) {
+	if (renderer)
 		SDL_DestroyRenderer (renderer);
-	}
-	if (window) {
+	if (window)
 		SDL_DestroyWindow (window);
-	}
 }
 
 static void

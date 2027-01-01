@@ -60,7 +60,7 @@ void draw_visual_menu (void)
 	Spacer ();
 
 	// Fuel Range Indicators
-	UQM_ComboChar (ImStr (ENH_VIS_STR_BASE + 6), fuel_ranges, 6,
+	UQM_ComboChar (ImStr (ENH_VIS_STR_BASE + 6), fuel_ranges, 4,
 			&optFuelRange, "mm.fuelRange", false);
 
 	Spacer ();
