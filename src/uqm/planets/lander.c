@@ -504,6 +504,10 @@ static void SetAutoPilot (HELEMENT hNode, POINT pt)
 #define ON_THE_GROUND   0
 #define SCAN_RADIUS RES_SCALE (50) // Up to debate
 
+#ifndef MAX
+#define MAX(a,b) (((a) > (b)) ? (a) : (b))
+#endif
+
 static void
 AddNodeHelper (ELEMENT *ElementPtr)
 {
@@ -536,7 +540,7 @@ AddNodeHelper (ELEMENT *ElementPtr)
 			helper.frame = ElementPtr->next.image.frame;
 			helper.origin = helperLoc;
 
-			oldDrawMode = SetContextDrawMode (MAKE_DRAW_MODE (DRAW_ADDITIVE, max ((SWORD)(255 * k), 192)));
+			oldDrawMode = SetContextDrawMode (MAKE_DRAW_MODE (DRAW_ADDITIVE, MAX ((SWORD)(255 * k), 192)));
 
 			DrawStamp (&helper);
 			SetContextDrawMode (oldDrawMode);
