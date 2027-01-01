@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Expanded lander view option - now you can expand planet surface to the whole screen
 - Added an option to choose planet disaster visuals between PC-DOS color cycle or 3DO alpha fading
 - Added an option to have detailed lander pickup messages, containing details on bio names and the amount of partially picked up nodes. Also have differently colored text depending on node value
+- Press the Menu Special key/button to cycle through Node Helpers while planet-side, which shows far away mineral, bio, and energy nodes around your lander so you don't have to take your eyes off your lander
 
 ### Changed
 - Removed a lag spike when Fwiffo opens fire on lander
