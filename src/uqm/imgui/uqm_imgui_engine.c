@@ -128,6 +128,10 @@ draw_engine_menu (void)
 	UQM_ConsComboChar (ImStr (GEN_ENG_STR_BASE + 20), pc_or_3do,
 			&optScrTrans, "mm.scrTransition", false);
 
+	// HyperSpace Color
+	UQM_ConsComboChar (ImStr (GEN_ENG_STR_BASE + 37), pc_or_3do,
+			&optHyperSpaceColor, "mm.hyperSpaceColor", false);
+
 	ImGui_NewLine ();
 
 	if (NUM_COLUMNS > 2)
