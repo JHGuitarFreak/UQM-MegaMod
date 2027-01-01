@@ -82,6 +82,9 @@ typedef struct
 						  // Semantics are similar to an
 						  // inverse of ELEMENT.life_span
 
+	BYTE NodeScanner;	// controls scan filters and node radar during DoPlanetSide()
+	BYTE NodeTimeout;	// timeout between switches
+
 	BYTE TectonicsChance;
 	BYTE WeatherChance;
 	BYTE FireChance;

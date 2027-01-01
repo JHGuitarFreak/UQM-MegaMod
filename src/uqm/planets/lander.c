@@ -190,6 +190,7 @@ extern PRIM_LINKS DisplayLinks;
 #define LANDER_SPEED_DENOM (optLanderView == 0 ? 14 : 10)
 
 static BOOLEAN optEnhancedMsgs = FALSE;
+static BOOLEAN optNodeScanner = TRUE;
 static int optHazardFade = OPT_PC;
 
 static BYTE lander_flags;
@@ -501,48 +502,57 @@ static void SetAutoPilot (HELEMENT hNode, POINT pt)
 }
 
 #define ON_THE_GROUND   0
+#define SCAN_RADIUS RES_SCALE (50) // Up to debate
 
-void
-mineral_handling (ELEMENT *ElementPtr)
+#ifndef MAX
+#define MAX(a,b) (((a) > (b)) ? (a) : (b))
+#endif
+
+static void
+AddNodeHelper (ELEMENT *ElementPtr)
 {
 	if (ElementPtr->state_flags & APPEARING)
 	{
 		PRIMITIVE *pPrim;
-		POINT stampLoc;
-		EXTENT stampSize;
-		SIZE upperBorder, lowerBorder, leftBorder, rightBorder;
+		STAMP helper;
+		POINT stampLoc, helperLoc, center;
+		float k, leg_x, leg_y, sqr_hyp;
 
 		pPrim = &DisplayArray[ElementPtr->PrimIndex];
 		stampLoc = pPrim->Object.Stamp.origin;
-		stampSize = GetFrameBounds (pPrim->Object.Stamp.frame);
 
-		rightBorder = stampLoc.x + (stampSize.width >> 1);
-		leftBorder = stampLoc.x - (stampSize.width >> 1);
+		center.x = MapSurface.width >> 1;
+		center.y = MapSurface.height >> 1;
 
-		upperBorder = stampLoc.y - (stampSize.height >> 1);
-		lowerBorder = stampLoc.y + (stampSize.height >> 1);
+		leg_x = (float)(stampLoc.x - center.x);
+		leg_y = (float)(stampLoc.y - center.y);
 
-		if (rightBorder < 0 || leftBorder > MapSurface.width ||
-				lowerBorder < 0 || upperBorder > MapSurface.height)
+		sqr_hyp = powf (leg_x, 2.0) + powf (leg_y, 2.0);		
+		k = (float)(SCAN_RADIUS) / (sqrtf (sqr_hyp));
+
+		if (k < 1.0)
 		{
-			STAMP helper;
+			DrawMode oldDrawMode;
+
+			helperLoc.x = (COORD)(leg_x * k) + center.x;
+			helperLoc.y = (COORD)(leg_y * k) + center.y;
 
 			helper.frame = ElementPtr->next.image.frame;
-			helper.origin = stampLoc;
+			helper.origin = helperLoc;
 
-			if (rightBorder < RES_SCALE (1))
-				helper.origin.x = RES_SCALE (1);
-			else if (leftBorder > (MapSurface.width - RES_SCALE (1)))
-				helper.origin.x = MapSurface.width - RES_SCALE (1);
-
-			if (lowerBorder < RES_SCALE (1))
-				helper.origin.y = RES_SCALE (1);
-			else if (upperBorder > (MapSurface.height - RES_SCALE (1)))
-				helper.origin.y = MapSurface.height - RES_SCALE (1);
+			oldDrawMode = SetContextDrawMode (MAKE_DRAW_MODE (DRAW_ADDITIVE, MAX ((SWORD)(255 * k), 192)));
 
 			DrawStamp (&helper);
+			SetContextDrawMode (oldDrawMode);
 		}
 	}
+}
+
+void
+mineral_handling (ELEMENT *ElementPtr)
+{
+	if (pPSD->NodeScanner == MINERAL_SCAN)
+		AddNodeHelper (ElementPtr);
 }
 
 void
@@ -588,6 +598,12 @@ object_animation (ELEMENT *ElementPtr)
 			ElementPtr->colorCycleIndex--;
 		}		
 	}
+
+	if (ElementPtr->hit_points && pPSD->NodeScanner == BIOLOGICAL_SCAN)
+		AddNodeHelper (ElementPtr);
+
+	if (ElementPtr->mass_points == MAX_SCROUNGED && pPSD->NodeScanner == ENERGY_SCAN)
+		AddNodeHelper (ElementPtr);
 
 	frame_index = GetFrameIndex (pPrim->Object.Stamp.frame) + 1;
 	if (LONIBBLE (ElementPtr->turn_wait))
@@ -2703,9 +2719,9 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 	}
 	else if (pPSD->crew_left /* alive and taking off */
 			&& ((CurrentInputState.key[PlayerControls[0]][KEY_ESCAPE] ||
-			CurrentInputState.key[PlayerControls[0]][KEY_SPECIAL]) ||
-			MouseButton (MOUSE_MID) || pPSD->InTransit))
+			MouseButton (MOUSE_MID) || pPSD->InTransit)))
 	{
+		pPSD->NodeScanner = NUM_SCAN_TYPES;
 		return FALSE;
 	}
 
@@ -2731,12 +2747,40 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 				++pPSD->explosion_index;
 			}
 			else
+			{
+				pPSD->NodeScanner = NUM_SCAN_TYPES;
 				ScatterDeposits ();
+			}
 		}
 		--pPSD->explosion_index;
 	}
 	else
 	{
+		if (pPSD->NodeTimeout)
+			pPSD->NodeTimeout--;
+		else if (pPSD->crew_left &&	optNodeScanner &&
+					PulsedInputState.key[PlayerControls[0]][KEY_SPECIAL])
+		{
+			++pPSD->NodeScanner;
+			pPSD->NodeScanner &= NUM_SCAN_TYPES;
+
+			if (pPSD->NodeScanner == NUM_SCAN_TYPES)
+				PlaySound (
+						SetAbsSoundIndex (LanderSounds, DISABLE_VISION),
+						NotPositional (), NULL, GAME_SOUND_PRIORITY);
+			else
+				PlaySound (
+						SetAbsSoundIndex (LanderSounds, ENGAGE_VISION),
+						NotPositional (), NULL, GAME_SOUND_PRIORITY);
+
+			//XFormColorMap (GetColorMapAddress (
+			//		SetAbsColorMapIndex (CommData.AlienColorMap, pPSD->NodeScanner)
+			//			), ONE_SECOND / 2); // TODO: implement when surface is paletted
+				
+
+			pPSD->NodeTimeout = PLANET_SIDE_RATE;
+		}
+
 		if (pPSD->crew_left)
 		{
 			SIZE index = GetFrameIndex (LanderFrame[0]);
@@ -2816,7 +2860,7 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 			}
 		}
 	}
-
+	
 	ScrollPlanetSide (dx, dy, ON_THE_GROUND);
 
 	if (DIF_HARD)
@@ -3303,6 +3347,9 @@ PlanetSide (POINT planetLoc)
 	PSD.damage_index = 0;
 	PSD.shield_hit = 0;
 	PSD.explosion_index = EXPLOSION_WAIT_FRAMES + EXPLOSION_LIFE * 3;
+
+	PSD.NodeScanner = NUM_SCAN_TYPES;
+	PSD.NodeTimeout = 0;
 
 	AnimateLanderWarmup ();
 	AnimateLaunch (LanderFrame[5], TRUE);
