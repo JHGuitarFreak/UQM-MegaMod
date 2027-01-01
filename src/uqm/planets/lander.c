@@ -280,19 +280,30 @@ GetMouseScanCoords (void)
 	return lander;
 }
 
+static CONTEXT
+GetLanderViewContext (void)
+{
+	switch (optLanderView)
+	{
+	case 3:
+		return ScreenContext;
+	case 2:
+		return SpaceContext;
+	case 0:
+		return RadarContext;
+	case 1:
+	default:
+		return PlanetContext;
+	}
+}
+
 static POINT
 GetMousePlanetCoords (void)
 {
 	POINT lander;
 	POINT canvas;
-	CONTEXT view_context = PlanetContext;
 
-	if (optLanderView == 2)
-		view_context = SpaceContext;
-	else if (optLanderView == 3)
-		view_context = ScreenContext;
-
-	canvas = ScreenToCanvas (view_context);
+	canvas = ScreenToCanvas (GetLanderViewContext ());
 
 	lander.x = (canvas.x - (MapSurface.width >> 1)) + curLanderLoc.x;
 	lander.y = (canvas.y - (MapSurface.height >> 1)) + curLanderLoc.y;
@@ -501,8 +512,7 @@ static void SetAutoPilot (HELEMENT hNode, POINT pt)
 	UnlockElement (hNode);
 }
 
-#define ON_THE_GROUND   0
-#define SCAN_RADIUS RES_SCALE (50) // Up to debate
+#define ON_THE_GROUND 0
 
 #ifndef MAX
 #define MAX(a,b) (((a) > (b)) ? (a) : (b))
@@ -511,40 +521,45 @@ static void SetAutoPilot (HELEMENT hNode, POINT pt)
 static void
 AddNodeHelper (ELEMENT *ElementPtr)
 {
-	if (ElementPtr->state_flags & APPEARING)
+	PRIMITIVE *pPrim;
+	STAMP helper;
+	POINT stampLoc, helperLoc, center;
+	float k, leg_x, leg_y, sqr_hyp, scan_radius;
+	RECT ctx_r;
+
+	if (!(ElementPtr->state_flags & APPEARING))
+		return;
+
+	pPrim = &DisplayArray[ElementPtr->PrimIndex];
+	stampLoc = pPrim->Object.Stamp.origin;
+
+	center.x = MapSurface.width >> 1;
+	center.y = MapSurface.height >> 1;
+
+	leg_x = (float)(stampLoc.x - center.x);
+	leg_y = (float)(stampLoc.y - center.y);
+
+	sqr_hyp = powf (leg_x, 2.0) + powf (leg_y, 2.0);
+
+	GetContextClipDiRect (&ctx_r, GetLanderViewContext ());
+	scan_radius = ((float)ctx_r.extent.height / 2) * 0.90; // Modify this
+	k = scan_radius / sqrtf (sqr_hyp);
+
+	if (k < 1.0)
 	{
-		PRIMITIVE *pPrim;
-		STAMP helper;
-		POINT stampLoc, helperLoc, center;
-		float k, leg_x, leg_y, sqr_hyp;
+		DrawMode oldDrawMode;
 
-		pPrim = &DisplayArray[ElementPtr->PrimIndex];
-		stampLoc = pPrim->Object.Stamp.origin;
+		helperLoc.x = (COORD)(leg_x * k) + center.x;
+		helperLoc.y = (COORD)(leg_y * k) + center.y;
 
-		center.x = MapSurface.width >> 1;
-		center.y = MapSurface.height >> 1;
+		helper.frame = ElementPtr->next.image.frame;
+		helper.origin = helperLoc;
 
-		leg_x = (float)(stampLoc.x - center.x);
-		leg_y = (float)(stampLoc.y - center.y);
+		oldDrawMode = SetContextDrawMode (MAKE_DRAW_MODE (DRAW_ADDITIVE,
+				MAX ((SWORD)(255 * k), 192)));
 
-		sqr_hyp = powf (leg_x, 2.0) + powf (leg_y, 2.0);		
-		k = (float)(SCAN_RADIUS) / (sqrtf (sqr_hyp));
-
-		if (k < 1.0)
-		{
-			DrawMode oldDrawMode;
-
-			helperLoc.x = (COORD)(leg_x * k) + center.x;
-			helperLoc.y = (COORD)(leg_y * k) + center.y;
-
-			helper.frame = ElementPtr->next.image.frame;
-			helper.origin = helperLoc;
-
-			oldDrawMode = SetContextDrawMode (MAKE_DRAW_MODE (DRAW_ADDITIVE, MAX ((SWORD)(255 * k), 192)));
-
-			DrawStamp (&helper);
-			SetContextDrawMode (oldDrawMode);
-		}
+		DrawStamp (&helper);
+		SetContextDrawMode (oldDrawMode);
 	}
 }
 
@@ -1871,14 +1886,7 @@ ScrollPlanetSide (SIZE dx, SIZE dy, int landingOffset)
 	
 	curLanderLoc = new_pt;
 
-	if (optLanderView == 0)
-		OldContext = SetContext (RadarContext);
-	else if (optLanderView == 1)
-		OldContext = SetContext (PlanetContext);
-	else if (optLanderView == 2)
-		OldContext = SetContext (SpaceContext);
-	else
-		OldContext = SetContext (ScreenContext);
+	OldContext = SetContext (GetLanderViewContext ());
 
 	BatchGraphics ();
 
@@ -2719,7 +2727,8 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 	}
 	else if (pPSD->crew_left /* alive and taking off */
 			&& ((CurrentInputState.key[PlayerControls[0]][KEY_ESCAPE] ||
-			MouseButton (MOUSE_MID) || pPSD->InTransit)))
+			CurrentInputState.key[PlayerControls[0]][KEY_SPECIAL]) ||
+			MouseButton (MOUSE_MID) || pPSD->InTransit))
 	{
 		pPSD->NodeScanner = NUM_SCAN_TYPES;
 		return FALSE;
@@ -2759,7 +2768,7 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 		if (pPSD->NodeTimeout)
 			pPSD->NodeTimeout--;
 		else if (pPSD->crew_left &&	optNodeScanner &&
-					PulsedInputState.key[PlayerControls[0]][KEY_SPECIAL])
+				PulsedInputState.menu[KEY_MENU_SPECIAL])
 		{
 			++pPSD->NodeScanner;
 			pPSD->NodeScanner &= NUM_SCAN_TYPES;
@@ -2882,12 +2891,7 @@ landerSpeedNumer = WORLD_TO_VELOCITY (RES_SCALE (48));
 
 	if (SetMouseContext (ScreenContext))
 	{
-		CONTEXT view_context = PlanetContext;
-
-		if (optLanderView == 2)
-			view_context = SpaceContext;
-		else if (optLanderView == 3)
-			view_context = ScreenContext;
+		CONTEXT view_context = GetLanderViewContext ();
 
 		if ((optLanderView && MouseInContext (view_context))
 			|| (optLanderView < 2 && MouseInContext (ScanContext)))
