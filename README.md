@@ -209,6 +209,14 @@ As such MegaMod has its own packages and add-ons.
 
 ___
 
+> [!WARNING]
+> ### No LLM-Based Pull Requests/Issues
+>
+> LLM-based pull requests/issues will be closed without prejudice.  
+> For pull requests there has to be some attempt to understand the code you're modifying and a handwritten explanation as to why.  
+> For issues just explain the problem plainly.
+___
+
 ## Contributors
 
 Me (JHGuitarFreak), SlightlyIntelligentMonkey, Volasaurus, Ala-lala, Kruzenshtern, Taleden, Jordan Lo, Tarponpet, and King Duncan.
