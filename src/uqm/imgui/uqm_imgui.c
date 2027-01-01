@@ -28,7 +28,8 @@ bool show_demo = false;
 
 STRING ImGuiStrings;
 
-static void ShowFullScreenMenu (TabState *state)
+static void
+ShowFullScreenMenu (TabState *state)
 {
 	ImGuiWindowFlags flags;
 
@@ -103,7 +104,8 @@ UQM_ImGui_Init (void)
 }
 
 // Renders the ImGui draw data
-void UQM_ImGui_Render (void)
+void
+UQM_ImGui_Render (void)
 {
 	ImDrawData *draw_data;
 
@@ -143,7 +145,8 @@ void UQM_ImGui_Render (void)
 }
 
 // Cleans up ImGui
-void UQM_ImGui_Shutdown (void)
+void
+UQM_ImGui_Shutdown (void)
 {
 	if (!imgui_initialized)
 		return;
@@ -167,28 +170,28 @@ void UQM_ImGui_Shutdown (void)
 }
 
 // Does what it says on the tin
-void UQM_ImGui_ToggleMenu (void)
+void
+UQM_ImGui_ToggleMenu (void)
 {
 	menu_visible = !menu_visible;
-	
+
+	if (!UQM_ImGui_Init ())
 	{
-		if (!UQM_ImGui_Init ())
-		{
-			log_add (log_Error, "Failed to initialize ImGui overlay");
+		log_add (log_Error, "Failed to initialize ImGui overlay");
 
-			menu_visible = false;
+		menu_visible = false;
 
-			UQM_ImGui_Shutdown ();
-			return;
-		}
-
-		revalidate_game_state_cache ();
+		UQM_ImGui_Shutdown ();
 		return;
 	}
+
+	if (menu_visible)
+		revalidate_game_state_cache ();
 }
 
 // Processes SDL events for ImGui
-bool UQM_ImGui_ProcessEvent (SDL_Event *event)
+bool
+UQM_ImGui_ProcessEvent (SDL_Event *event)
 {
 	if (!imgui_initialized)
 		return false;
@@ -199,7 +202,8 @@ bool UQM_ImGui_ProcessEvent (SDL_Event *event)
 }
 
 // This redirects input to ImGui when the menu is visible
-int UQM_ImGui_WantCaptureInput (void)
+int
+UQM_ImGui_WantCaptureInput (void)
 {
 	if (!imgui_initialized)
 		return 0;
