@@ -54,6 +54,12 @@ typedef struct
 	TEXT Text[3];
 } POPUP_TEXT;
 
+typedef struct
+{
+	BYTE CrewTimeOut;
+	BYTE CargoTimeOut;
+} FULLSCREEN_TIMEOUTS;
+
 // XXX: This is a private type now. Move it to lander.c?
 //   We may also want to merge it with LanderInputState.
 typedef struct
@@ -81,6 +87,7 @@ typedef struct
 	BYTE explosion_index; // lander explosion progression. 
 						  // Semantics are similar to an
 						  // inverse of ELEMENT.life_span
+	FULLSCREEN_TIMEOUTS FullscreenUI;
 
 	BYTE NodeScanner;	// controls scan filters and node radar during DoPlanetSide()
 	BYTE NodeTimeout;	// timeout between switches
