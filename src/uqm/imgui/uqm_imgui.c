@@ -151,13 +151,6 @@ UQM_ImGui_Shutdown (void)
 	if (!imgui_initialized)
 		return;
 
-	if (gs_cache.entries)
-	{
-		free (gs_cache.entries);
-		gs_cache.entries = NULL;
-		gs_cache.count = 0;
-	}
-
 	if (ImGuiStrings)
 		DestroyStringTable (ReleaseStringTable (ImGuiStrings));
 
@@ -184,9 +177,6 @@ UQM_ImGui_ToggleMenu (void)
 		UQM_ImGui_Shutdown ();
 		return;
 	}
-
-	if (menu_visible)
-		revalidate_game_state_cache ();
 }
 
 // Processes SDL events for ImGui

@@ -23,6 +23,7 @@
 #include "uqm/globdata.h"
 #include "libs/log.h"
 #include "libs/scriptlib.h"
+#include "libs/threadlib.h"
 
 // We store the game state in the global Lua context, in the Lua registry.
 
@@ -43,13 +44,28 @@ size_t gameStateBitMapCount = 0;
 
 DELTA_TYPES luaUqm_delta;
 
+static RecursiveMutex LGS_Mutex = NULL;
+
+static void
+Lock_LGS (void)
+{
+	LockRecursiveMutex (LGS_Mutex);
+}
+
+static void
+Unlock_LGS (void)
+{
+	UnlockRecursiveMutex (LGS_Mutex);
+}
+
 // Init the global Lua state. Called at the start of the main loop.
 void
 luaUqm_initState(void) {
-	if (luaUqm_globalState != NULL) {
-		log_add(log_Warning, "Lua state multiply uninitialized");
-		luaUqm_uninitState ();
-	}
+	if (LGS_Mutex == NULL)
+		LGS_Mutex = CreateRecursiveMutex ("LGS", SYNC_CLASS_TOPLEVEL);
+
+	Lock_LGS ();
+
 	luaUqm_globalState = luaL_newstate();
 	luaUqm_initStatePropertyTable(luaUqm_globalState);
 	luaUqm_initEventTable(luaUqm_globalState);
@@ -58,17 +74,23 @@ luaUqm_initState(void) {
 	// which makes use of uio.
 
 	luaUqm_runInitScripts();
+
+	Unlock_LGS ();
 }
 
 // Uninit the global Lua state.
 void
 luaUqm_uninitState(void) {
+	Lock_LGS ();
+
 	if (luaUqm_globalState != NULL) {
 		lua_close(luaUqm_globalState);
 		luaUqm_globalState = NULL;
 	} else {
 		log_add(log_Warning, "Lua state multiply uninitialized");
 	}
+
+	Unlock_LGS ();
 }
 
 // Reinit the global Lua state. This does nothing that initState doesn't
@@ -78,12 +100,16 @@ luaUqm_uninitState(void) {
 
 void
 luaUqm_reinitState(void) {
+	Lock_LGS ();
+
 	if (luaUqm_globalState == NULL) {
 		log_add(log_Warning, "Lua state reinitialized while NULL");
 	} else {
 		luaUqm_uninitState ();
 	}
 	luaUqm_initState ();
+
+	Unlock_LGS ();
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -172,10 +198,14 @@ luaUqm_getProp(lua_State *luaState, int nameIndex) {
 void
 setGameStateUint(const char *name, DWORD val)
 {
+	Lock_LGS ();
+
 	lua_pushstring(luaUqm_globalState, name);
 	lua_pushinteger(luaUqm_globalState, val);
 	luaUqm_setProp(luaUqm_globalState, -2, -1);
 	lua_pop(luaUqm_globalState, 2);
+
+	Unlock_LGS ();
 
 #ifdef STATE_DEBUG
 	log_add(log_Debug, "State '%s' set to %u.", name, val);
@@ -185,8 +215,16 @@ setGameStateUint(const char *name, DWORD val)
 DWORD
 getGameStateUint(const char *name)
 {
-	DWORD result;
+	DWORD result = 0;
 	int resultType;
+
+	Lock_LGS ();
+
+	if (luaUqm_globalState == NULL)
+	{
+		Unlock_LGS ();
+		return 0;
+	}
 
 	lua_pushstring(luaUqm_globalState, name);
 	luaUqm_getProp(luaUqm_globalState, -1);
@@ -212,6 +250,8 @@ getGameStateUint(const char *name)
 
 	result = (DWORD) lua_tointeger(luaUqm_globalState, -1);
 	lua_pop(luaUqm_globalState, 2);
+
+	Unlock_LGS ();
 	return result;
 }
 
@@ -287,6 +327,8 @@ luaUqm_buildGameStateBitMap (void)
 	if (!L || gameStateBitMap != NULL)
 		return;
 
+	Lock_LGS ();
+
 	// Order table
 	lua_getfield (L, LUA_REGISTRYINDEX, statePropOrderKey);
 	num_entries = luaL_len (L, -1);
@@ -295,6 +337,7 @@ luaUqm_buildGameStateBitMap (void)
 	if (!map)
 	{
 		lua_pop (L, 1);
+		Unlock_LGS ();
 		return;
 	}
 
@@ -345,6 +388,8 @@ luaUqm_buildGameStateBitMap (void)
 
 	gameStateBitMap = map;
 	gameStateBitMapCount = num_entries + 1;
+
+	Unlock_LGS ();
 }
 
 void
@@ -382,4 +427,3 @@ luaUqm_getEventTable(lua_State *luaState)
 {
 	lua_getfield(luaState, LUA_REGISTRYINDEX, eventRegistryKey);
 }
-
