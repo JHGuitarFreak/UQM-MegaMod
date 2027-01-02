@@ -81,9 +81,6 @@ static CONTEXT PCLanderContext;
 static CONTEXT LanderContext;
 static MUSIC_REF OrbitMusic[NUM_ORBIT_THEMES];
 
-static int CrewTimeOut = 0;
-static int CargoTimeOut = 0;
-
 LIFEFORM_DESC CreatureData[] =
 {
 	{SPEED_MOTIONLESS | DANGER_HARMLESS, MAKE_BYTE (1, 1)},
@@ -973,20 +970,18 @@ DeltaLanderCrew (SIZE crew_delta, COUNT which_disaster)
 	{
 		pPSD->shield_hit = 0;
 
-		if (optGodModes >= OPTVAL_INF_HEALTH)
-		{
-			pPSD->damage_index = DAMAGE_CYCLE;
-			pPSD->shield_hit = MAKE_BYTE (DAMAGE_CYCLE,
-					(EXTENDED ? which_disaster : 0));
-			return; // We're immortal
-		}
-
 		if (pPSD->crew_left < 1)
 			return; // irrelevant -- all dead
 
-		if (!(GET_GAME_STATE (LANDER_SHIELDS) &
-				(1 << which_disaster)) || TFB_Random () % 100 >= 95)
-		{	// No shield, or it did not help
+		if (GET_GAME_STATE (LANDER_SHIELDS) & (1 << which_disaster) &&
+				(TFB_Random () % 100 < 95) || optGodModes >= OPTVAL_INF_HEALTH)
+		{	// Shield absorbed damage or immortal
+			pPSD->shield_hit = MAKE_BYTE (DAMAGE_CYCLE,
+					(EXTENDED ? which_disaster : 0));
+			return;
+		}
+		else
+		{	// No shield, or rolled 5% fail chance
 			pPSD->damage_index = DAMAGE_CYCLE;
 			--pPSD->crew_left;
 			crew_delta = pPSD->crew_left;
@@ -995,20 +990,14 @@ DeltaLanderCrew (SIZE crew_delta, COUNT which_disaster)
 
 			PlaySound (SetAbsSoundIndex (LanderSounds, LANDER_INJURED),
 					NotPositional (), NULL, GAME_SOUND_PRIORITY);
-		}
-		else
-		{	// Shield absorbed damage
-			pPSD->shield_hit = MAKE_BYTE (DAMAGE_CYCLE,
-					(EXTENDED ? which_disaster : 0));
-			return;
-		}
 
-		if (optLanderView == 3)
-			CrewTimeOut = NUM_CREW_FRAMES;
+			if (optLanderView == 3)
+			{
+				pPSD->FullscreenUI.CrewTimeOut = NUM_CREW_FRAMES;
+				return;
+			}
+		}
 	}
-
-	if (optLanderView == 3 && CrewTimeOut > 0)
-		return;
 	
 	DrawCrewmanIcon (state, (BYTE)crew_delta);
 }
@@ -1024,11 +1013,11 @@ FullScreenLanderCrew (void)
 
 	if (pPSD->crew_left == 0)
 	{
-		CrewTimeOut = 0;
+		pPSD->FullscreenUI.CrewTimeOut = 0;
 		return;
 	}
 
-	if (CrewTimeOut == 0)
+	if (pPSD->FullscreenUI.CrewTimeOut == 0)
 		return;
 
 	r.corner = MAKE_POINT (0, 0);
@@ -1043,7 +1032,7 @@ FullScreenLanderCrew (void)
 				TRUE, BRIGHT_GREEN_COLOR, FALSE, NULL_COLOR);
 	}
 
-	CrewTimeOut--;
+	pPSD->FullscreenUI.CrewTimeOut--;
 }
 
 #define CREW_SHIFT (RES_SCALE (8) - (pPSD->crew_left < 7 ? RES_SCALE (4) : 0))
@@ -1056,9 +1045,9 @@ FullScreenCargo (void)
 	Color old_color;
 	float element_percent = 0.0f;
 
-	if (!pPSD->crew_left || !CargoTimeOut)
+	if (!pPSD->crew_left || !pPSD->FullscreenUI.CargoTimeOut)
 	{
-		CargoTimeOut = 0;
+		pPSD->FullscreenUI.CargoTimeOut = 0;
 		return;
 	}
 
@@ -1068,7 +1057,7 @@ FullScreenCargo (void)
 	if (pPSD->ElementLevel > 0)
 	{
 		r.corner = MAKE_POINT (WS_BASELINE_X, WS_BASELINE_Y);
-		if (CrewTimeOut)
+		if (pPSD->FullscreenUI.CrewTimeOut)
 			r.corner.y = WS_BASELINE_Y + CREW_SHIFT;
 
 		r.extent.width = RES_SCALE (23);
@@ -1081,7 +1070,7 @@ FullScreenCargo (void)
 		r.corner.y = WS_BASELINE_Y + RES_SCALE (1);
 		r.extent.height = RES_SCALE (1);
 
-		if (CrewTimeOut)
+		if (pPSD->FullscreenUI.CrewTimeOut)
 			r.corner.y = WS_BASELINE_Y + RES_SCALE (1) + CREW_SHIFT;
 
 		element_percent =
@@ -1099,7 +1088,7 @@ FullScreenCargo (void)
 		r.corner = MAKE_POINT (WS_BASELINE_X, WS_BASELINE_Y +
 				RES_SCALE (4) - ELEMENT_SHIFT);
 
-		if (CrewTimeOut)
+		if (pPSD->FullscreenUI.CrewTimeOut)
 		{
 			r.corner.y = WS_BASELINE_Y + RES_SCALE (4) +
 					CREW_SHIFT - ELEMENT_SHIFT;
@@ -1116,7 +1105,7 @@ FullScreenCargo (void)
 		r.corner.y = WS_BASELINE_Y + RES_SCALE (5) - ELEMENT_SHIFT;
 		r.extent.height = RES_SCALE (1);
 
-		if (CrewTimeOut)
+		if (pPSD->FullscreenUI.CrewTimeOut)
 		{
 			r.corner.y = WS_BASELINE_Y + RES_SCALE (5) +
 					CREW_SHIFT - ELEMENT_SHIFT;
@@ -1134,7 +1123,7 @@ FullScreenCargo (void)
 
 	SetContextForeGroundColor (old_color);
 
-	CargoTimeOut--;
+	pPSD->FullscreenUI.CargoTimeOut--;
 }
 
 static void
@@ -1147,7 +1136,7 @@ FillLanderHold (COUNT scan, COUNT NumRetrieved)
 	PlaySound (SetAbsSoundIndex (LanderSounds, LANDER_PICKUP),
 			NotPositional (), NULL, GAME_SOUND_PRIORITY);
 
-	CargoTimeOut = NUM_CREW_FRAMES;
+	pPSD->FullscreenUI.CargoTimeOut = NUM_CREW_FRAMES;
 
 	minFrameIdx = 51 + (!optLanderView ? 4 : 0);
 	bioFrameIdx = 53 + (!optLanderView ? 4 : 0);
@@ -3173,8 +3162,8 @@ LandingTakeoffSequence (LanderInputState *inputState, BOOLEAN landing)
 	if (!landing)
 		IdlePlanetSide (inputState, ONE_SECOND / 2);
 
-	CrewTimeOut = 0;
-	CargoTimeOut = 0;
+	pPSD->FullscreenUI.CrewTimeOut = 0;
+	pPSD->FullscreenUI.CargoTimeOut = 0;
 }
 
 void
@@ -3356,6 +3345,9 @@ PlanetSide (POINT planetLoc)
 	PSD.damage_index = 0;
 	PSD.shield_hit = 0;
 	PSD.explosion_index = EXPLOSION_WAIT_FRAMES + EXPLOSION_LIFE * 3;
+
+	PSD.FullscreenUI.CrewTimeOut = 0;
+	PSD.FullscreenUI.CargoTimeOut = 0;
 
 	PSD.NodeScanner = NUM_SCAN_TYPES;
 	PSD.NodeTimeout = 0;
