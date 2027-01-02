@@ -88,35 +88,6 @@ extern bool imcfg_changed;
 extern ImGuiIO *io;
 extern bool show_demo;
 
-typedef struct
-{
-	const char *name;
-	DWORD value;
-	bool valid;
-} GSCacheEntry;
-
-typedef struct
-{
-	GSCacheEntry *entries;
-	size_t count;
-} GameStateCache;
-
-extern GameStateCache gs_cache;
-
-extern int get_cached_gamestate (const char *name);
-extern void set_cached_gamestate (const char *name, int value);
-extern void revalidate_game_state_cache (void);
-
-#define SET_CGAME_STATE(SName,val) \
-	set_cached_gamestate (#SName,val)
-#define GET_CGAME_STATE(SName) \
-	get_cached_gamestate (#SName)
-
-#define D_SET_CGAME_STATE(SName,val) \
-	set_cached_gamestate (SName,val)
-#define D_GET_CGAME_STATE(SName) \
-	get_cached_gamestate (SName)
-
 bool UQM_ImGui_ProcessEvent (SDL_Event *event);
 void UQM_ImGui_Render ();
 void UQM_ImGui_Shutdown (void);

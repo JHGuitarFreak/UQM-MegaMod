@@ -483,7 +483,7 @@ UQM_BitRegister (const char *gamestate, int size)
 	int i;
 	char buf[40];
 	static bool selected[32];
-	int bitmask = D_GET_CGAME_STATE (gamestate);
+	int bitmask = D_GET_GAME_STATE (gamestate);
 
 	snprintf (buf, sizeof buf, "##Child%s", gamestate);
 	ImGui_BeginChild (buf, ZERO_F, CARD_FLAGS, ImGuiWindowFlags_MenuBar);
@@ -516,7 +516,7 @@ UQM_BitRegister (const char *gamestate, int size)
 				{
 					bitmask ^= (1 << i);
 
-					D_SET_CGAME_STATE (gamestate, bitmask);
+					D_SET_GAME_STATE (gamestate, bitmask);
 				}
 			}
 			ImGui_EndTable ();
@@ -529,7 +529,7 @@ UQM_BitRegister (const char *gamestate, int size)
 		if (ImGui_Button (ImStr (DBG_GMS_STR_BASE + 15)))
 		{
 			bitmask = ~0;
-			D_SET_CGAME_STATE (gamestate, bitmask);
+			D_SET_GAME_STATE (gamestate, bitmask);
 		}
 
 		ImGui_SameLine ();
@@ -537,7 +537,7 @@ UQM_BitRegister (const char *gamestate, int size)
 		if (ImGui_Button (ImStr (DBG_GMS_STR_BASE + 16)))
 		{
 			bitmask = 0;
-			D_SET_CGAME_STATE (gamestate, bitmask);
+			D_SET_GAME_STATE (gamestate, bitmask);
 		}
 
 		ImGui_PopID ();
@@ -785,19 +785,19 @@ UQM_AutoChild (const char *str_id)
 void
 UQM_GameStateCheckBox (const char *gs_name)
 {
-	bool game_state = D_GET_CGAME_STATE (gs_name);
+	bool game_state = D_GET_GAME_STATE (gs_name);
 
 	if (ImGui_Checkbox (gs_name, &game_state))
-		D_SET_CGAME_STATE (gs_name, game_state);
+		D_SET_GAME_STATE (gs_name, game_state);
 }
 
 void
 UQM_CGameStateCheckBox (const char *gamestate, const char *label)
 {
-	bool on_ship = D_GET_CGAME_STATE (gamestate);
+	bool on_ship = D_GET_GAME_STATE (gamestate);
 
 	if (ImGui_Checkbox (label, &on_ship))
-		D_SET_CGAME_STATE (gamestate, on_ship);
+		D_SET_GAME_STATE (gamestate, on_ship);
 }
 
 void
@@ -805,16 +805,16 @@ UQM_DblColTableCheckBox (const char *gs_retrieved, const char *gs_on_ship)
 {
 	char buf[40];
 
-	bool retrieved = D_GET_CGAME_STATE (gs_retrieved);
-	bool on_ship = D_GET_CGAME_STATE (gs_on_ship);
+	bool retrieved = D_GET_GAME_STATE (gs_retrieved);
+	bool on_ship = D_GET_GAME_STATE (gs_on_ship);
 
 	snprintf (buf, sizeof buf, "##%s", gs_retrieved);
 	if (ImGui_Checkbox (buf, &retrieved))
-		D_SET_CGAME_STATE (gs_retrieved, retrieved);
+		D_SET_GAME_STATE (gs_retrieved, retrieved);
 	ImGui_TableNextColumn ();
 
 	if (ImGui_Checkbox (gs_retrieved, &on_ship))
-		D_SET_CGAME_STATE (gs_on_ship, on_ship);
+		D_SET_GAME_STATE (gs_on_ship, on_ship);
 
 	ImGui_TableNextRow ();
 	ImGui_TableNextColumn ();
@@ -1160,103 +1160,4 @@ UQM_ScaleAllSizes (void)
 	style->DisplaySafeAreaPadding.x = SCALE_IT (3.0f);
 	style->DisplaySafeAreaPadding.y = SCALE_IT (3.0f);
 	style->MouseCursorScale = SCALE_IT (1.0f);
-}
-
-// Begin GameState cache implementation
-
-GameStateCache gs_cache = { NULL, 0 };
-
-GSCacheEntry *
-find_cache_entry (const char *name)
-{
-	for (size_t i = 0; i < gs_cache.count; i++)
-	{
-		if (strcmp (gs_cache.entries[i].name, name) == 0)
-		{
-			return &gs_cache.entries[i];
-		}
-	}
-	return NULL;
-}
-
-static GSCacheEntry *
-add_cache_entry (const char *name)
-{
-	size_t new_count = gs_cache.count + 1;
-	size_t new_size = sizeof (GSCacheEntry) * new_count;
-	GSCacheEntry *new_entries = realloc (gs_cache.entries, new_size);
-
-	if (!new_entries)
-	{
-		log_add (log_Warning, "Failed to realloc gs_cache");
-		return NULL;
-	}
-
-	gs_cache.entries = new_entries;
-
-	gs_cache.entries[gs_cache.count].name = name;
-	gs_cache.entries[gs_cache.count].valid = false;
-	gs_cache.entries[gs_cache.count].value = 0;
-
-	return &gs_cache.entries[gs_cache.count++];
-}
-
-// Get cached gamestate if it exists, If not, create one
-int
-get_cached_gamestate (const char *name)
-{
-	GSCacheEntry *entry = find_cache_entry (name);
-
-	if (entry)
-	{
-		if (!entry->valid)
-		{
-			entry->value = D_GET_GAME_STATE (name);
-			entry->valid = true;
-		}
-		return entry->value;
-	}
-
-	entry = add_cache_entry (name);
-	if (entry)
-	{
-		entry->value = D_GET_GAME_STATE (name);
-		entry->valid = true;
-		return entry->value;
-	}
-
-	return D_GET_GAME_STATE (name);
-}
-
-// Set cached gamestate if it exists. If not, create one
-void
-set_cached_gamestate (const char *name, int value)
-{
-	GSCacheEntry *entry = find_cache_entry (name);
-
-	D_SET_GAME_STATE (name, value);
-
-	if (entry)
-	{
-		entry->value = value;
-		entry->valid = true;
-	}
-	else
-	{
-		entry = add_cache_entry (name);
-		if (entry)
-		{
-			entry->value = value;
-			entry->valid = true;
-		}
-	}
-}
-
-void
-revalidate_game_state_cache (void)
-{
-	size_t i;
-
-	for (i = 0; i < gs_cache.count; i++)
-		gs_cache.entries[i].valid = false;
 }

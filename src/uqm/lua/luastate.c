@@ -14,20 +14,21 @@
  *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
-/*
- * This file contains code for connecting storing the game state in Lua.
- */
+ /*
+  * This file contains code for connecting storing the game state in Lua.
+  */
 
 #include "luastate.h"
 #include "luainit.h"
 #include "uqm/globdata.h"
 #include "libs/log.h"
 #include "libs/scriptlib.h"
+#include "libs/threadlib.h"
 
-// We store the game state in the global Lua context, in the Lua registry.
+  // We store the game state in the global Lua context, in the Lua registry.
 
-static void luaUqm_initStatePropertyTable(lua_State *luaState);
-static void luaUqm_initEventTable(lua_State *luaState);
+static void luaUqm_initStatePropertyTable (lua_State *luaState);
+static void luaUqm_initEventTable (lua_State *luaState);
 
 lua_State *luaUqm_globalState = NULL;
 static const char statePropRegistryKey[] = "uqm_state_prop_registryKey";
@@ -43,32 +44,56 @@ size_t gameStateBitMapCount = 0;
 
 DELTA_TYPES luaUqm_delta;
 
+static RecursiveMutex LGS_Mutex = NULL;
+
+static void
+Lock_LGS (void)
+{
+	LockRecursiveMutex (LGS_Mutex);
+}
+
+static void
+Unlock_LGS (void)
+{
+	UnlockRecursiveMutex (LGS_Mutex);
+}
+
 // Init the global Lua state. Called at the start of the main loop.
 void
-luaUqm_initState(void) {
-	if (luaUqm_globalState != NULL) {
-		log_add(log_Warning, "Lua state multiply uninitialized");
-		luaUqm_uninitState ();
-	}
-	luaUqm_globalState = luaL_newstate();
-	luaUqm_initStatePropertyTable(luaUqm_globalState);
-	luaUqm_initEventTable(luaUqm_globalState);
+luaUqm_initState (void)
+{
+	if (LGS_Mutex == NULL)
+		LGS_Mutex = CreateRecursiveMutex ("LGS", SYNC_CLASS_TOPLEVEL);
+
+	Lock_LGS ();
+
+	luaUqm_globalState = luaL_newstate ();
+	luaUqm_initStatePropertyTable (luaUqm_globalState);
+	luaUqm_initEventTable (luaUqm_globalState);
 
 	// XXX TODO: set up an alternative to the Lua 'require' function,
 	// which makes use of uio.
 
-	luaUqm_runInitScripts();
+	luaUqm_runInitScripts ();
+
+	Unlock_LGS ();
 }
 
 // Uninit the global Lua state.
 void
-luaUqm_uninitState(void) {
-	if (luaUqm_globalState != NULL) {
-		lua_close(luaUqm_globalState);
+luaUqm_uninitState (void)
+{
+	Lock_LGS ();
+
+	if (luaUqm_globalState != NULL)
+	{
+		lua_close (luaUqm_globalState);
 		luaUqm_globalState = NULL;
-	} else {
-		log_add(log_Warning, "Lua state multiply uninitialized");
 	}
+	else
+		log_add (log_Warning, "Lua state multiply uninitialized");
+
+	Unlock_LGS ();
 }
 
 // Reinit the global Lua state. This does nothing that initState doesn't
@@ -77,13 +102,18 @@ luaUqm_uninitState(void) {
 // game is loaded.
 
 void
-luaUqm_reinitState(void) {
-	if (luaUqm_globalState == NULL) {
-		log_add(log_Warning, "Lua state reinitialized while NULL");
-	} else {
+luaUqm_reinitState (void)
+{
+	Lock_LGS ();
+
+	if (luaUqm_globalState == NULL)
+		log_add (log_Warning, "Lua state reinitialized while NULL");
+	else
 		luaUqm_uninitState ();
-	}
+
 	luaUqm_initState ();
+
+	Unlock_LGS ();
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -112,19 +142,23 @@ luaUqm_initStatePropertyTable (lua_State *luaState)
 
 // Check whether a lua value has a type acceptable as a property value.
 int
-luaUqm_checkPropValueType(lua_State *luaState, const char *funName,
-		int nameIndex) {
-	int type = lua_type(luaState, nameIndex);
-	switch (type) {
+luaUqm_checkPropValueType (lua_State *luaState, const char *funName,
+		int nameIndex)
+{
+	int type = lua_type (luaState, nameIndex);
+
+	switch (type)
+	{
 		case LUA_TNUMBER:
 		case LUA_TBOOLEAN:
 		case LUA_TSTRING:
 			// Ok
 			return 0;
-		default: {
-			const char *typeName = lua_typename(luaState, nameIndex);
-			return luaL_error(luaState, "Property value has an invalid "
-					"type, in parameter to %s() (%s)", funName, typeName);
+		default:
+		{
+			const char *typeName = lua_typename (luaState, nameIndex);
+			return luaL_error (luaState, "Property value has an invalid "
+				"type, in parameter to %s() (%s)", funName, typeName);
 		}
 	}
 }
@@ -134,19 +168,20 @@ luaUqm_checkPropValueType(lua_State *luaState, const char *funName,
 // Pre: nameIndex points to a string, and valueIndex points to a valid
 // value.
 void
-luaUqm_setProp(lua_State *luaState, int nameIndex, int valueIndex) {
-	nameIndex = lua_absindex(luaState, nameIndex);
-	valueIndex = lua_absindex(luaState, valueIndex);
+luaUqm_setProp (lua_State *luaState, int nameIndex, int valueIndex)
+{
+	nameIndex = lua_absindex (luaState, nameIndex);
+	valueIndex = lua_absindex (luaState, valueIndex);
 
-	lua_getfield(luaState, LUA_REGISTRYINDEX, statePropRegistryKey);
-	lua_pushvalue(luaState, nameIndex);
-	lua_pushvalue(luaState, valueIndex);
+	lua_getfield (luaState, LUA_REGISTRYINDEX, statePropRegistryKey);
+	lua_pushvalue (luaState, nameIndex);
+	lua_pushvalue (luaState, valueIndex);
 	// [-3] -> registry[statePropRegistrykey]
 	// [-2] -> name
 	// [-1] -> value
-	lua_settable(luaState, -3);
+	lua_settable (luaState, -3);
 	// [-1] -> registry[statePropRegistrykey]
-	lua_pop(luaState, 1);
+	lua_pop (luaState, 1);
 }
 
 // Get the value of the property with the name on the stack on position
@@ -154,70 +189,85 @@ luaUqm_setProp(lua_State *luaState, int nameIndex, int valueIndex) {
 // Pushes the property value on the stack.
 // Pre: nameIndex points to a string.
 void
-luaUqm_getProp(lua_State *luaState, int nameIndex) {
-	nameIndex = lua_absindex(luaState, nameIndex);
+luaUqm_getProp (lua_State *luaState, int nameIndex)
+{
+	nameIndex = lua_absindex (luaState, nameIndex);
 
-	lua_getfield(luaState, LUA_REGISTRYINDEX, statePropRegistryKey);
+	lua_getfield (luaState, LUA_REGISTRYINDEX, statePropRegistryKey);
 	// [-1] -> registry[statePropRegistrykey]
-	lua_pushvalue(luaState, nameIndex);
+	lua_pushvalue (luaState, nameIndex);
 	// [-2] -> registry[statePropRegistrykey]
 	// [-1] -> name
-	lua_gettable(luaState, -2);
+	lua_gettable (luaState, -2);
 	// [-2] -> registry[statePropRegistrykey]
 	// [-1] -> registry[statePropRegistrykey][name]
-	lua_replace(luaState, -2);
+	lua_replace (luaState, -2);
 	// [-1] -> registry[statePropRegistrykey][name]
 }
 
 void
-setGameStateUint(const char *name, DWORD val)
+setGameStateUint (const char *name, DWORD val)
 {
-	lua_pushstring(luaUqm_globalState, name);
-	lua_pushinteger(luaUqm_globalState, val);
-	luaUqm_setProp(luaUqm_globalState, -2, -1);
-	lua_pop(luaUqm_globalState, 2);
+	Lock_LGS ();
+
+	lua_pushstring (luaUqm_globalState, name);
+	lua_pushinteger (luaUqm_globalState, val);
+	luaUqm_setProp (luaUqm_globalState, -2, -1);
+	lua_pop (luaUqm_globalState, 2);
+
+	Unlock_LGS ();
 
 #ifdef STATE_DEBUG
-	log_add(log_Debug, "State '%s' set to %u.", name, val);
+	log_add (log_Debug, "State '%s' set to %u.", name, val);
 #endif
 }
 
 DWORD
-getGameStateUint(const char *name)
+getGameStateUint (const char *name)
 {
-	DWORD result;
+	DWORD result = 0;
 	int resultType;
 
-	lua_pushstring(luaUqm_globalState, name);
-	luaUqm_getProp(luaUqm_globalState, -1);
+	Lock_LGS ();
+
+	if (luaUqm_globalState == NULL)
+	{
+		Unlock_LGS ();
+		return 0;
+	}
+
+	lua_pushstring (luaUqm_globalState, name);
+	luaUqm_getProp (luaUqm_globalState, -1);
 	// [-2] -> name
 	// [-1] -> propValue
 
-	resultType = lua_type(luaUqm_globalState, -1);
-	switch (resultType) {
-		case LUA_TNIL:
-			// Unitialised properties are 0.
-			lua_pop(luaUqm_globalState, 2);
-			return 0;
-		case LUA_TNUMBER:
-			// Ok.
-			break;
-		default:
-			log_add(log_Error, "Warning: getGameState(): property '%s' has "
-					"a non-number value (%s).", name,
-					lua_typename(luaUqm_globalState, -1));
-			lua_pop(luaUqm_globalState, 2);
-			return 0;
+	resultType = lua_type (luaUqm_globalState, -1);
+	switch (resultType)
+	{
+	case LUA_TNIL:
+		// Unitialised properties are 0.
+		lua_pop (luaUqm_globalState, 2);
+		return 0;
+	case LUA_TNUMBER:
+		// Ok.
+		break;
+	default:
+		log_add (log_Error, "Warning: getGameState(): property '%s' has "
+			"a non-number value (%s).", name,
+			lua_typename (luaUqm_globalState, -1));
+		lua_pop (luaUqm_globalState, 2);
+		return 0;
 	}
 
-	result = (DWORD) lua_tointeger(luaUqm_globalState, -1);
-	lua_pop(luaUqm_globalState, 2);
+	result = (DWORD)lua_tointeger (luaUqm_globalState, -1);
+	lua_pop (luaUqm_globalState, 2);
+
+	Unlock_LGS ();
 	return result;
 }
 
 void
-luaUqm_initProp (lua_State *luaState, const char *name, int value,
-	int bits)
+luaUqm_initProp (lua_State *luaState, const char *name, int value, int bits)
 {
 	lua_pushstring (luaState, name);
 	lua_pushinteger (luaState, value);
@@ -227,6 +277,7 @@ luaUqm_initProp (lua_State *luaState, const char *name, int value,
 	lua_getfield (luaState, LUA_REGISTRYINDEX, statePropBitWidthKey);
 	lua_pushstring (luaState, name);
 	lua_gettable (luaState, -2);
+
 	if (lua_isnil (luaState, -1))
 	{
 		lua_pop (luaState, 1);
@@ -236,11 +287,13 @@ luaUqm_initProp (lua_State *luaState, const char *name, int value,
 	}
 	else
 		lua_pop (luaState, 1);
+
 	lua_pop (luaState, 1);
 
 	lua_getfield (luaState, LUA_REGISTRYINDEX, statePropOrderKey);
 	lua_pushstring (luaState, name);
 	lua_gettable (luaState, -2);
+
 	if (lua_isnil (luaState, -1))
 	{
 		int counter;
@@ -254,6 +307,7 @@ luaUqm_initProp (lua_State *luaState, const char *name, int value,
 	}
 	else
 		lua_pop (luaState, 1);
+
 	lua_pop (luaState, 1);
 }
 
@@ -287,6 +341,8 @@ luaUqm_buildGameStateBitMap (void)
 	if (!L || gameStateBitMap != NULL)
 		return;
 
+	Lock_LGS ();
+
 	// Order table
 	lua_getfield (L, LUA_REGISTRYINDEX, statePropOrderKey);
 	num_entries = luaL_len (L, -1);
@@ -295,10 +351,11 @@ luaUqm_buildGameStateBitMap (void)
 	if (!map)
 	{
 		lua_pop (L, 1);
+		Unlock_LGS ();
 		return;
 	}
 
-	for (i = 0; i < num_entries; i++) 
+	for (i = 0; i < num_entries; i++)
 	{
 		lua_pushinteger (L, i + 1);
 		lua_gettable (L, -2);
@@ -345,6 +402,8 @@ luaUqm_buildGameStateBitMap (void)
 
 	gameStateBitMap = map;
 	gameStateBitMapCount = num_entries + 1;
+
+	Unlock_LGS ();
 }
 
 void
@@ -370,16 +429,15 @@ luaUqm_uninitGameStateBitMap (void)
 /////////////////////////////////////////////////////////////////////////////
 
 static void
-luaUqm_initEventTable(lua_State *luaState)
+luaUqm_initEventTable (lua_State *luaState)
 {
-	lua_pushstring(luaState, eventRegistryKey);
-	lua_newtable(luaState);
-	lua_settable(luaState, LUA_REGISTRYINDEX);
+	lua_pushstring (luaState, eventRegistryKey);
+	lua_newtable (luaState);
+	lua_settable (luaState, LUA_REGISTRYINDEX);
 }
 
 void
-luaUqm_getEventTable(lua_State *luaState)
+luaUqm_getEventTable (lua_State *luaState)
 {
-	lua_getfield(luaState, LUA_REGISTRYINDEX, eventRegistryKey);
+	lua_getfield (luaState, LUA_REGISTRYINDEX, eventRegistryKey);
 }
-
