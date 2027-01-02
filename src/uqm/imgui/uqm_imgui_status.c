@@ -21,36 +21,7 @@
 #include "uqm/gamestr.h"
 #include "uqm/gameev.h"
 
-static BYTE cached_drive_slots[NUM_DRIVE_SLOTS];
-static BYTE cached_jet_slots[NUM_JET_SLOTS];
-static BYTE cached_module_slots[NUM_MODULE_SLOTS];
-bool slots_cached = false;
-static int cached_landers;
-bool landers_cached = false;
-
 #define TABLE_FLAGS ImGuiTableFlags_SizingStretchSame
-
-enum
-{
-	CACHE_SLOTS = 0,
-	APPLY_SLOTS = 1
-};
-
-static void module_cache (BOOLEAN apply)
-{
-	if (apply)
-	{
-		memcpy (GLOBAL_SIS (DriveSlots), cached_drive_slots, NUM_DRIVE_SLOTS);
-		memcpy (GLOBAL_SIS (JetSlots), cached_jet_slots, NUM_JET_SLOTS);
-		memcpy (GLOBAL_SIS (ModuleSlots), cached_module_slots,
-				NUM_MODULE_SLOTS);
-		return;
-	}
-
-	memcpy (cached_drive_slots, GLOBAL_SIS (DriveSlots), NUM_DRIVE_SLOTS);
-	memcpy (cached_jet_slots, GLOBAL_SIS (JetSlots), NUM_JET_SLOTS);
-	memcpy (cached_module_slots, GLOBAL_SIS (ModuleSlots), NUM_MODULE_SLOTS);
-}
 
 void draw_status_menu (void)
 {
@@ -480,25 +451,19 @@ void draw_status_menu (void)
 		}
 
 		{	// Landers
-			if (!landers_cached)
-			{
-				cached_landers = GLOBAL_SIS (NumLanders);
-				landers_cached = true;
-			}
+			int num_landers = GLOBAL_SIS (NumLanders);
 
 			ImGui_TextUnformatted (ImStr (DBG_STS_STR_BASE + 18)); // Landers
-			ImGui_InputInt ("##Landers", &cached_landers);
-			if (ImGui_IsItemDeactivatedAfterEdit ())
+			if (ImGui_InputInt ("##Landers", &num_landers))
 			{
-				if (cached_landers < 0)
-					cached_landers = 0;
-				else if (cached_landers > MAX_LANDERS)
-					cached_landers = MAX_LANDERS;
+				if (num_landers < 0)
+					num_landers = 0;
+				else if (num_landers > MAX_LANDERS)
+					num_landers = MAX_LANDERS;
 
-				GLOBAL_SIS (NumLanders) = cached_landers;
+				GLOBAL_SIS (NumLanders) = num_landers;
 
 				scr_refresh = true;
-				landers_cached = false;
 			}
 		}
 
@@ -556,12 +521,6 @@ void draw_status_menu (void)
 		Spacer ();
 
 		// Ship Modules
-		if (!slots_cached)
-		{
-			module_cache (CACHE_SLOTS);
-			slots_cached = true;
-		}
-
 		for (i = num_m_slots - 1; i >= 0; i--)
 		{
 			char buf[40];
@@ -573,7 +532,7 @@ void draw_status_menu (void)
 			// Thrusters
 			if (i < jt_begin && t_index >= 0)
 			{
-				bool DriveSlot = cached_drive_slots[t_index] == 1;
+				bool DriveSlot = GLOBAL_SIS (DriveSlots[t_index]) == 1;
 
 				ImGui_PushStyleColor (ImGuiCol_CheckMark,
 						ColorToU32 (BRIGHT_RED_COLOR));
@@ -581,9 +540,8 @@ void draw_status_menu (void)
 				snprintf (buf, sizeof buf, "##thruster%d", t_index);
 				if (ImGui_Checkbox (buf, &DriveSlot))
 				{
-					cached_drive_slots[t_index] =
+					GLOBAL_SIS (DriveSlots[t_index]) =
 							DriveSlot ? FUSION_THRUSTER : (EMPTY_SLOT + 0);
-					module_cache (APPLY_SLOTS);
 					scr_refresh = true;
 				}
 
@@ -600,7 +558,7 @@ void draw_status_menu (void)
 			// Turning Jets
 			if (i < jt_begin && j_index >= 0)
 			{
-				bool JetSlot = cached_jet_slots[j_index] == 2;
+				bool JetSlot = GLOBAL_SIS (JetSlots[j_index]) == 2;
 
 				ImGui_PushStyleColor (ImGuiCol_CheckMark,
 						ColorToU32 (BRIGHT_GREEN_COLOR));
@@ -608,9 +566,8 @@ void draw_status_menu (void)
 				snprintf (buf, sizeof buf, "##jet%d", j_index);
 				if (ImGui_Checkbox (buf, &JetSlot))
 				{
-					cached_jet_slots[j_index] =
+					GLOBAL_SIS (JetSlots[j_index]) =
 							JetSlot ? TURNING_JETS : (EMPTY_SLOT + 1);
-					module_cache (APPLY_SLOTS);
 					scr_refresh = true;
 				}
 
@@ -631,7 +588,7 @@ void draw_status_menu (void)
 
 			{	// Main Ship Modules
 				bool gun_slots = i < 2 || i > 12;
-				int ModuleSlot = cached_module_slots[i];
+				int ModuleSlot = GLOBAL_SIS (ModuleSlots[i]);
 
 				if (ModuleSlot == EMPTY_SLOT + 2)
 					ModuleSlot = 0;
@@ -655,9 +612,8 @@ void draw_status_menu (void)
 				snprintf (buf, sizeof buf, "##module%d", i);
 				if (ImGui_ComboChar (buf, &ModuleSlot, ship_modules, 18))
 				{
-					cached_module_slots[i] = ModuleSlot > 0 ?
-						ModuleSlot + TURNING_JETS : (EMPTY_SLOT + 2);
-					module_cache (APPLY_SLOTS);
+					GLOBAL_SIS (ModuleSlots[i]) = ModuleSlot > 0 ?
+							ModuleSlot + TURNING_JETS : (EMPTY_SLOT + 2);
 					scr_refresh = true;
 				}
 

@@ -159,7 +159,6 @@ UQM_ImGui_Shutdown (void)
 	ImGui_DestroyContext (NULL);
 
 	imgui_initialized = false;
-	slots_cached = false;
 }
 
 // Does what it says on the tin

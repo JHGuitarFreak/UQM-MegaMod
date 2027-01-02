@@ -118,7 +118,6 @@ extern bool gfx_change;
 
 //ImGui Status
 extern bool scr_refresh;
-extern bool slots_cached;
 
 // ImGui Tabs
 typedef struct
