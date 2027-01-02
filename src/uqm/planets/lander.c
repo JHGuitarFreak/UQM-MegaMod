@@ -974,14 +974,19 @@ DeltaLanderCrew (SIZE crew_delta, COUNT which_disaster)
 		pPSD->shield_hit = 0;
 
 		if (optGodModes >= OPTVAL_INF_HEALTH)
+		{
+			pPSD->damage_index = DAMAGE_CYCLE;
+			pPSD->shield_hit = MAKE_BYTE (DAMAGE_CYCLE,
+					(EXTENDED ? which_disaster : 0));
 			return; // We're immortal
+		}
 
 		if (pPSD->crew_left < 1)
 			return; // irrelevant -- all dead
 
 		if (!(GET_GAME_STATE (LANDER_SHIELDS) &
 				(1 << which_disaster)) || TFB_Random () % 100 >= 95)
-		{// No shield, or it did not help
+		{	// No shield, or it did not help
 			pPSD->damage_index = DAMAGE_CYCLE;
 			--pPSD->crew_left;
 			crew_delta = pPSD->crew_left;
@@ -992,7 +997,7 @@ DeltaLanderCrew (SIZE crew_delta, COUNT which_disaster)
 					NotPositional (), NULL, GAME_SOUND_PRIORITY);
 		}
 		else
-		{// Shield absorbed damage
+		{	// Shield absorbed damage
 			pPSD->shield_hit = MAKE_BYTE (DAMAGE_CYCLE,
 					(EXTENDED ? which_disaster : 0));
 			return;
