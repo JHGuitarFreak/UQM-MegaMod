@@ -3545,6 +3545,7 @@ InitLanderUI (BYTE LanderFlags, BYTE Platform, BOOLEAN Blank)
 {
 	RECT r;
 	COUNT bars, scrounged;
+	Color oldColor;
 
 	if (!LanderFlags)
 	{
@@ -3590,7 +3591,7 @@ InitLanderUI (BYTE LanderFlags, BYTE Platform, BOOLEAN Blank)
 	SetContext (LanderContext);	
 	GetContextClipRect (&r);
 	//r.corner = MAKE_POINT (0, 0);
-	SetContextBackGroundColor (BLACK_COLOR);
+	oldColor = SetContextBackGroundColor (BLACK_COLOR);
 	BatchGraphics ();
 	ClearDrawable ();
 
@@ -3720,6 +3721,7 @@ InitLanderUI (BYTE LanderFlags, BYTE Platform, BOOLEAN Blank)
 	}
 
 	UnbatchGraphics ();
+	SetContextBackGroundColor (oldColor);
 }
 
 BOOLEAN

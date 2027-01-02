@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - First frame of DoPlanetSide draws elements in side without running their logic
 - All used colors are stored as an array of bytes - color indexes which are pulled from palette 1 on demand
 - Removed landerOfsHD. position of taking off lander now scaled dynamically from original values
+- Fixed new lander UI logic corrupting hyperspace radar background color
 
 ## [v0.8.5]
 
