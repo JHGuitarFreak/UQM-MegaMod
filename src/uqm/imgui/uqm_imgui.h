@@ -88,16 +88,6 @@ extern bool imcfg_changed;
 extern ImGuiIO *io;
 extern bool show_demo;
 
-#define SET_CGAME_STATE(SName,val) \
-	SET_GAME_STATE (SName,val)
-#define GET_CGAME_STATE(SName) \
-	GET_GAME_STATE (SName)
-
-#define D_SET_CGAME_STATE(SName,val) \
-	D_SET_GAME_STATE (SName,val)
-#define D_GET_CGAME_STATE(SName) \
-	D_GET_GAME_STATE (SName)
-
 bool UQM_ImGui_ProcessEvent (SDL_Event *event);
 void UQM_ImGui_Render ();
 void UQM_ImGui_Shutdown (void);

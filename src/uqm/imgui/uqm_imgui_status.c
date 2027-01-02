@@ -89,30 +89,30 @@ void draw_status_menu (void)
 
 	{	// Current Credits
 		int Credits = MAKE_WORD (
-				GET_CGAME_STATE (MELNORME_CREDIT0),
-				GET_CGAME_STATE (MELNORME_CREDIT1));
+				GET_GAME_STATE (MELNORME_CREDIT0),
+				GET_GAME_STATE (MELNORME_CREDIT1));
 
 		ImGui_TextUnformatted (ImStr (DBG_STS_STR_BASE + 7)); // Current Credits
 		ImGui_InputIntEx ("##CurrentCredits", &Credits, 0, 0, 0);
 		if (ImGui_IsItemDeactivatedAfterEdit ()
 				&& Credits < (COUNT)~0 && Credits > 0)
 		{
-			SET_CGAME_STATE (MELNORME_CREDIT0, LOBYTE (Credits));
-			SET_CGAME_STATE (MELNORME_CREDIT1, HIBYTE (Credits));
+			SET_GAME_STATE (MELNORME_CREDIT0, LOBYTE (Credits));
+			SET_GAME_STATE (MELNORME_CREDIT1, HIBYTE (Credits));
 		}
 	}
 
 	ImGui_NewLine ();
 
 	{	// Lander Upgrade Status
-		BYTE ShieldFlags = GET_CGAME_STATE (LANDER_SHIELDS);
+		BYTE ShieldFlags = GET_GAME_STATE (LANDER_SHIELDS);
 		bool QuakeShield = ShieldFlags & (1 << EARTHQUAKE_DISASTER);
 		bool BioShield = ShieldFlags & (1 << BIOLOGICAL_DISASTER);
 		bool LghtngShield = ShieldFlags & (1 << LIGHTNING_DISASTER);
 		bool LavaShield = ShieldFlags & (1 << LAVASPOT_DISASTER);
-		bool LanderShot = GET_CGAME_STATE (IMPROVED_LANDER_SHOT);
-		bool LanderSpeed = GET_CGAME_STATE (IMPROVED_LANDER_SPEED);
-		bool LanderCargo = GET_CGAME_STATE (IMPROVED_LANDER_CARGO);
+		bool LanderShot = GET_GAME_STATE (IMPROVED_LANDER_SHOT);
+		bool LanderSpeed = GET_GAME_STATE (IMPROVED_LANDER_SPEED);
+		bool LanderCargo = GET_GAME_STATE (IMPROVED_LANDER_CARGO);
 
 		ImGui_SeparatorText (ImStr (DBG_STS_STR_BASE + 8));
 							// Lander Upgrades
@@ -125,7 +125,7 @@ void draw_status_menu (void)
 			if (ImGui_Checkbox (lander_upgrades[0], &QuakeShield)) // Quake
 			{
 				ShieldFlags ^= 1 << EARTHQUAKE_DISASTER;
-				SET_CGAME_STATE (LANDER_SHIELDS, ShieldFlags);
+				SET_GAME_STATE (LANDER_SHIELDS, ShieldFlags);
 			}
 
 			ImGui_TableNextColumn ();
@@ -133,7 +133,7 @@ void draw_status_menu (void)
 			if (ImGui_Checkbox (lander_upgrades[1], &BioShield)) // BIO
 			{
 				ShieldFlags ^= 1 << BIOLOGICAL_DISASTER;
-				SET_CGAME_STATE (LANDER_SHIELDS, ShieldFlags);
+				SET_GAME_STATE (LANDER_SHIELDS, ShieldFlags);
 			}
 
 			ImGui_TableNextColumn ();
@@ -141,7 +141,7 @@ void draw_status_menu (void)
 			if (ImGui_Checkbox (lander_upgrades[2], &LghtngShield))
 			{
 				ShieldFlags ^= 1 << LIGHTNING_DISASTER;
-				SET_CGAME_STATE (LANDER_SHIELDS, ShieldFlags);
+				SET_GAME_STATE (LANDER_SHIELDS, ShieldFlags);
 			}
 
 			ImGui_TableNextRow ();
@@ -150,24 +150,24 @@ void draw_status_menu (void)
 			if (ImGui_Checkbox (lander_upgrades[3], &LavaShield)) // Lava
 			{
 				ShieldFlags ^= 1 << LAVASPOT_DISASTER;
-				SET_CGAME_STATE (LANDER_SHIELDS, ShieldFlags);
+				SET_GAME_STATE (LANDER_SHIELDS, ShieldFlags);
 			}
 
 			ImGui_TableNextColumn ();
 
 			if (ImGui_Checkbox (lander_upgrades[4], &LanderShot)) // Weapon
-				SET_CGAME_STATE (IMPROVED_LANDER_SHOT, LanderShot);
+				SET_GAME_STATE (IMPROVED_LANDER_SHOT, LanderShot);
 
 			ImGui_TableNextColumn ();
 
 			if (ImGui_Checkbox (lander_upgrades[5], &LanderSpeed)) // Speed
-				SET_CGAME_STATE (IMPROVED_LANDER_SPEED, LanderSpeed);
+				SET_GAME_STATE (IMPROVED_LANDER_SPEED, LanderSpeed);
 
 			ImGui_TableNextRow ();
 			ImGui_TableNextColumn ();
 
 			if (ImGui_Checkbox (lander_upgrades[6], &LanderCargo)) // Cargo
-				SET_CGAME_STATE (IMPROVED_LANDER_CARGO, LanderCargo);
+				SET_GAME_STATE (IMPROVED_LANDER_CARGO, LanderCargo);
 
 			ImGui_EndTable ();
 		}
@@ -408,7 +408,7 @@ void draw_status_menu (void)
 							ImStr (DBG_STS_STR_BASE + 14)); // Unknown
 				break;
 			case IN_HYPERSPACE:
-				if (GET_CGAME_STATE (ARILOU_SPACE_SIDE) <= 1)
+				if (GET_GAME_STATE (ARILOU_SPACE_SIDE) <= 1)
 				{
 					snprintf (buf, sizeof buf, "%s",
 						GAME_STRING (NAVIGATION_STRING_BASE));
@@ -709,15 +709,15 @@ draw_devices_menu (void)
 			DBL_COL_CHECKBOX (VUX_BEAST, VUX_BEAST_ON_SHIP);
 			DBL_COL_CHECKBOX (PORTAL_KEY, PORTAL_KEY_ON_SHIP);
 			{
-				bool retrieved = GET_CGAME_STATE (MOONBASE_DESTROYED);
-				bool on_ship = GET_CGAME_STATE (MOONBASE_ON_SHIP);
+				bool retrieved = GET_GAME_STATE (MOONBASE_DESTROYED);
+				bool on_ship = GET_GAME_STATE (MOONBASE_ON_SHIP);
 
 				if (ImGui_Checkbox ("##MOONBASE_DESTROYED", &retrieved))
-					SET_CGAME_STATE (MOONBASE_DESTROYED, retrieved);
+					SET_GAME_STATE (MOONBASE_DESTROYED, retrieved);
 				ImGui_TableNextColumn ();
 
 				if (ImGui_Checkbox ("MOONBASE", &on_ship))
-					SET_CGAME_STATE (MOONBASE_ON_SHIP, on_ship);
+					SET_GAME_STATE (MOONBASE_ON_SHIP, on_ship);
 			}
 			ImGui_EndTable ();
 		}
@@ -727,12 +727,12 @@ draw_devices_menu (void)
 		Spacer ();
 
 		{
-			int ultron_state = GET_CGAME_STATE (ULTRON_CONDITION);
+			int ultron_state = GET_GAME_STATE (ULTRON_CONDITION);
 			ImGui_Text ("ULTRON_CONDITION");
 			if (ImGui_ComboChar ("##ULTRON_CONDITION", &ultron_state,
 					ultron_status, 6))
 			{
-				SET_CGAME_STATE (ULTRON_CONDITION, ultron_state);
+				SET_GAME_STATE (ULTRON_CONDITION, ultron_state);
 			}
 		}
 
@@ -1107,7 +1107,7 @@ FindLongestString (int string_base, int string_count)
 BOOLEAN
 ImGuiInQuasiSpace (void)
 {
-	return GET_CGAME_STATE (ARILOU_SPACE_SIDE) > 1;
+	return GET_GAME_STATE (ARILOU_SPACE_SIDE) > 1;
 }
 
 static const char *presence_names[] = {

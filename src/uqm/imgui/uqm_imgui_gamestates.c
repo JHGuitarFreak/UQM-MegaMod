@@ -93,13 +93,13 @@ GamestatesTab00 (void)
 		Spacer ();
 
 		{
-			int found_pluto_spathi = GET_CGAME_STATE (FOUND_PLUTO_SPATHI);
+			int found_pluto_spathi = GET_GAME_STATE (FOUND_PLUTO_SPATHI);
 
 			ImGui_Text ("FOUND_PLUTO_SPATHI");
 			if (ImGui_ComboChar ("##FOUND_PLUTO_SPATHI", &found_pluto_spathi,
 					fps_states, 4))
 			{
-				SET_CGAME_STATE (FOUND_PLUTO_SPATHI, found_pluto_spathi);
+				SET_GAME_STATE (FOUND_PLUTO_SPATHI, found_pluto_spathi);
 			}
 		}
 
@@ -112,26 +112,26 @@ GamestatesTab00 (void)
 		Spacer ();
 
 		{
-			int spathi_manner = GET_CGAME_STATE (SPATHI_MANNER);
+			int spathi_manner = GET_GAME_STATE (SPATHI_MANNER);
 
 			ImGui_Text ("SPATHI_MANNER");
 			if (ImGui_ComboChar ("##SPATHI_MANNER", &spathi_manner,
 					sm_states, 4))
 			{
-				SET_CGAME_STATE (SPATHI_MANNER, spathi_manner);
+				SET_GAME_STATE (SPATHI_MANNER, spathi_manner);
 			}
 		}
 
 		Spacer ();
 
 		{
-			int lied_about_creatures = GET_CGAME_STATE (LIED_ABOUT_CREATURES);
+			int lied_about_creatures = GET_GAME_STATE (LIED_ABOUT_CREATURES);
 
 			ImGui_Text ("LIED_ABOUT_CREATURES");
 			if (ImGui_ComboChar ("##LIED_ABOUT_CREATURES",
 					&lied_about_creatures, lac_states, 3))
 			{
-				SET_CGAME_STATE (LIED_ABOUT_CREATURES, lied_about_creatures);
+				SET_GAME_STATE (LIED_ABOUT_CREATURES, lied_about_creatures);
 			}
 		}
 
@@ -174,7 +174,7 @@ GamestatesTab00 (void)
 		Spacer ();
 
 		{
-			int new_alliance_name = GET_CGAME_STATE (NEW_ALLIANCE_NAME);
+			int new_alliance_name = GET_GAME_STATE (NEW_ALLIANCE_NAME);
 			static char empire_of[PATH_MAX];
 			const char *nan_copy[4] =
 			{
@@ -191,7 +191,7 @@ GamestatesTab00 (void)
 			if (ImGui_ComboChar ("##NEW_ALLIANCE_NAME", &new_alliance_name,
 					nan_copy, 4))
 			{
-				SET_CGAME_STATE (NEW_ALLIANCE_NAME, new_alliance_name);
+				SET_GAME_STATE (NEW_ALLIANCE_NAME, new_alliance_name);
 			}
 		}
 
@@ -199,10 +199,10 @@ GamestatesTab00 (void)
 
 		{
 			bool game_state =
-					GET_CGAME_STATE (PORTAL_COUNTER) == 1 ? true : false;
+					GET_GAME_STATE (PORTAL_COUNTER) == 1 ? true : false;
 
 			if (ImGui_Checkbox ("PORTAL_COUNTER", &game_state))
-				SET_CGAME_STATE (PORTAL_COUNTER, game_state);
+				SET_GAME_STATE (PORTAL_COUNTER, game_state);
 		}
 
 		GS_CHECKBOX (KOHR_AH_FRENZY);
@@ -214,13 +214,13 @@ GamestatesTab00 (void)
 		Spacer ();
 
 		{
-			int orz_manner = GET_CGAME_STATE (ORZ_MANNER);
+			int orz_manner = GET_GAME_STATE (ORZ_MANNER);
 
 			ImGui_Text ("ORZ_MANNER");
 			if (ImGui_ComboChar ("##ORZ_MANNER", &orz_manner,
 					om_states, 4))
 			{
-				SET_CGAME_STATE (ORZ_MANNER, orz_manner);
+				SET_GAME_STATE (ORZ_MANNER, orz_manner);
 			}
 		}
 
@@ -254,13 +254,13 @@ GamestatesTab00 (void)
 
 	{
 		{
-			int chmmr_bomb_state = GET_CGAME_STATE (CHMMR_BOMB_STATE);
+			int chmmr_bomb_state = GET_GAME_STATE (CHMMR_BOMB_STATE);
 
 			ImGui_Text ("CHMMR_BOMB_STATE");
 			if (ImGui_ComboChar ("##CHMMR_BOMB_STATE", &chmmr_bomb_state,
 					cb_states, 4))
 			{
-				SET_CGAME_STATE (CHMMR_BOMB_STATE, chmmr_bomb_state);
+				SET_GAME_STATE (CHMMR_BOMB_STATE, chmmr_bomb_state);
 			}
 		}
 
@@ -273,13 +273,13 @@ GamestatesTab00 (void)
 		Spacer ();
 
 		{
-			int pkunk_mission = GET_CGAME_STATE (PKUNK_MISSION);
+			int pkunk_mission = GET_GAME_STATE (PKUNK_MISSION);
 
 			ImGui_Text ("PKUNK_MISSION");
 			if (ImGui_ComboChar ("##PKUNK_MISSION", &pkunk_mission,
 					pkmis_states, 6))
 			{
-				SET_CGAME_STATE (PKUNK_MISSION, pkunk_mission);
+				SET_GAME_STATE (PKUNK_MISSION, pkunk_mission);
 			}
 			if (ImGui_IsItemHovered (ImGuiHoveredFlags_DelayNone))
 			{
@@ -291,7 +291,7 @@ GamestatesTab00 (void)
 		Spacer ();
 
 		{
-			int thradd_culture = GET_CGAME_STATE (THRADD_CULTURE);
+			int thradd_culture = GET_GAME_STATE (THRADD_CULTURE);
 			static char empire_of[PATH_MAX];
 			const char *tc_copy[] =
 			{
@@ -308,20 +308,20 @@ GamestatesTab00 (void)
 			if (ImGui_ComboChar ("##THRADD_CULTURE", &thradd_culture,
 					tc_copy, 4))
 			{
-				SET_CGAME_STATE (THRADD_CULTURE, thradd_culture);
+				SET_GAME_STATE (THRADD_CULTURE, thradd_culture);
 			}
 		}
 
 		Spacer ();
 
 		{
-			int thradd_mission = GET_CGAME_STATE (THRADD_MISSION);
+			int thradd_mission = GET_GAME_STATE (THRADD_MISSION);
 
 			ImGui_Text ("THRADD_MISSION");
 			if (ImGui_ComboChar ("##THRADD_MISSION", &thradd_mission,
 					tm_states, 5))
 			{
-				SET_CGAME_STATE (THRADD_MISSION, thradd_mission);
+				SET_GAME_STATE (THRADD_MISSION, thradd_mission);
 			}
 			if (ImGui_IsItemHovered (ImGuiHoveredFlags_DelayNone))
 			{
@@ -338,13 +338,13 @@ GamestatesTab00 (void)
 		Spacer ();
 
 		{
-			int zfp_distress = GET_CGAME_STATE (ZOQFOT_DISTRESS);
+			int zfp_distress = GET_GAME_STATE (ZOQFOT_DISTRESS);
 
 			ImGui_Text ("ZOQFOT_DISTRESS");
 			if (ImGui_ComboChar ("##ZOQFOT_DISTRESS", &zfp_distress,
 					zfpd_states, 3))
 			{
-				SET_CGAME_STATE (ZOQFOT_DISTRESS, zfp_distress);
+				SET_GAME_STATE (ZOQFOT_DISTRESS, zfp_distress);
 			}
 			if (ImGui_IsItemHovered (ImGuiHoveredFlags_DelayNone))
 			{
@@ -365,16 +365,16 @@ GamestatesTab00 (void)
 
 		{
 			int CrewSold = MAKE_WORD (
-				GET_CGAME_STATE (CREW_SOLD_TO_DRUUGE0),
-				GET_CGAME_STATE (CREW_SOLD_TO_DRUUGE1));
+				GET_GAME_STATE (CREW_SOLD_TO_DRUUGE0),
+				GET_GAME_STATE (CREW_SOLD_TO_DRUUGE1));
 
 			ImGui_Text ("CREW_SOLD_TO_DRUUGE");
 			ImGui_InputIntEx ("##CREW_SOLD_TO_DRUUGE", &CrewSold, 0, 0, 0);
 			if (ImGui_IsItemDeactivatedAfterEdit ()
 				&& CrewSold < (COUNT)~0 && CrewSold > 0)
 			{
-				SET_CGAME_STATE (CREW_SOLD_TO_DRUUGE0, LOBYTE (CrewSold));
-				SET_CGAME_STATE (CREW_SOLD_TO_DRUUGE1, HIBYTE (CrewSold));
+				SET_GAME_STATE (CREW_SOLD_TO_DRUUGE0, LOBYTE (CrewSold));
+				SET_GAME_STATE (CREW_SOLD_TO_DRUUGE1, HIBYTE (CrewSold));
 			}
 		}
 
@@ -385,27 +385,27 @@ GamestatesTab00 (void)
 		Spacer ();
 
 		{
-			int thradd_body_count = GET_CGAME_STATE (THRADDASH_BODY_COUNT);
+			int thradd_body_count = GET_GAME_STATE (THRADDASH_BODY_COUNT);
 
 			ImGui_Text ("THRADDASH_BODY_COUNT");
 			ImGui_InputIntEx ("##THRADDASH_BODY_COUNT", &thradd_body_count, 0, 0, 0);
 			if (ImGui_IsItemDeactivatedAfterEdit ()
 				&& thradd_body_count < (COUNT)~0 && thradd_body_count > 0)
 			{
-				SET_CGAME_STATE (THRADDASH_BODY_COUNT, thradd_body_count);
+				SET_GAME_STATE (THRADDASH_BODY_COUNT, thradd_body_count);
 			}
 		}
 
 		Spacer ();
 
 		{
-			int utwig_supox_mission = GET_CGAME_STATE (UTWIG_SUPOX_MISSION);
+			int utwig_supox_mission = GET_GAME_STATE (UTWIG_SUPOX_MISSION);
 
 			ImGui_Text ("UTWIG_SUPOX_MISSION");
 			if (ImGui_ComboChar ("##UTWIG_SUPOX_MISSION", &utwig_supox_mission,
 					usm_states, 6))
 			{
-				SET_CGAME_STATE (UTWIG_SUPOX_MISSION, utwig_supox_mission);
+				SET_GAME_STATE (UTWIG_SUPOX_MISSION, utwig_supox_mission);
 			}
 		}
 	}
@@ -453,13 +453,13 @@ GamestatesTab01 (void)
 		Spacer ();
 
 		{
-			int know_about_shattered = GET_CGAME_STATE (KNOW_ABOUT_SHATTERED);
+			int know_about_shattered = GET_GAME_STATE (KNOW_ABOUT_SHATTERED);
 
 			ImGui_Text ("KNOW_ABOUT_SHATTERED");
 			if (ImGui_ComboChar ("##KNOW_ABOUT_SHATTERED",
 					&know_about_shattered, kas_states, 4))
 			{
-				SET_CGAME_STATE (KNOW_ABOUT_SHATTERED, know_about_shattered);
+				SET_GAME_STATE (KNOW_ABOUT_SHATTERED, know_about_shattered);
 			}
 		}
 
@@ -475,13 +475,13 @@ GamestatesTab01 (void)
 		Spacer ();
 
 		{
-			int pkunk_manner = GET_CGAME_STATE (PKUNK_MANNER);
+			int pkunk_manner = GET_GAME_STATE (PKUNK_MANNER);
 
 			ImGui_Text ("PKUNK_MANNER");
 			if (ImGui_ComboChar ("##PKUNK_MANNER", &pkunk_manner,
 						pkman_states, 4))
 			{
-				SET_CGAME_STATE (PKUNK_MANNER, pkunk_manner);
+				SET_GAME_STATE (PKUNK_MANNER, pkunk_manner);
 			}
 		}
 
@@ -493,7 +493,7 @@ GamestatesTab01 (void)
 		Spacer ();
 
 		{
-			BYTE ReasonMask = GET_CGAME_STATE (PKUNK_REASONS);
+			BYTE ReasonMask = GET_GAME_STATE (PKUNK_REASONS);
 			bool good_reason_1 = ReasonMask & (1 << 0);
 			bool good_reason_2 = ReasonMask & (1 << 1);
 			bool bad_reason_1 = ReasonMask & (1 << 2);
@@ -509,7 +509,7 @@ GamestatesTab01 (void)
 				if (good_reason_1)
 					ReasonMask |= (1 << 0);
 
-				SET_CGAME_STATE (PKUNK_REASONS, ReasonMask);
+				SET_GAME_STATE (PKUNK_REASONS, ReasonMask);
 			}
 			ImGui_SameLine ();
 			if (ImGui_Checkbox ("GOOD_REASONS", &good_reason_2))
@@ -519,7 +519,7 @@ GamestatesTab01 (void)
 				if (good_reason_2)
 					ReasonMask |= (1 << 1);
 
-				SET_CGAME_STATE (PKUNK_REASONS, ReasonMask);
+				SET_GAME_STATE (PKUNK_REASONS, ReasonMask);
 			}
 			ImGui_EndGroup ();
 			if (ImGui_IsItemHovered (ImGuiHoveredFlags_DelayNone))
@@ -534,7 +534,7 @@ GamestatesTab01 (void)
 				if (bad_reason_1)
 					ReasonMask |= (1 << 2);
 
-				SET_CGAME_STATE (PKUNK_REASONS, ReasonMask);
+				SET_GAME_STATE (PKUNK_REASONS, ReasonMask);
 			}
 			ImGui_SameLine ();
 			if (ImGui_Checkbox ("BAD_REASONS", &bad_reason_2))
@@ -544,7 +544,7 @@ GamestatesTab01 (void)
 				if (bad_reason_2)
 					ReasonMask |= (1 << 3);
 
-				SET_CGAME_STATE (PKUNK_REASONS, ReasonMask);
+				SET_GAME_STATE (PKUNK_REASONS, ReasonMask);
 			}
 		}
 
@@ -559,13 +559,13 @@ GamestatesTab01 (void)
 		Spacer ();
 
 		{
-			int arilou_manner = GET_CGAME_STATE (ARILOU_MANNER);
+			int arilou_manner = GET_GAME_STATE (ARILOU_MANNER);
 
 			ImGui_Text ("ARILOU_MANNER");
 			if (ImGui_ComboChar ("##ARILOU_MANNER", &arilou_manner,
 					am_states, 4))
 			{
-				SET_CGAME_STATE (ARILOU_MANNER, arilou_manner);
+				SET_GAME_STATE (ARILOU_MANNER, arilou_manner);
 			}
 		}
 
@@ -596,7 +596,7 @@ GamestatesTab01 (void)
 		Spacer ();
 
 		{
-			int sly_multiplier = GET_CGAME_STATE (SLYLANDRO_MULTIPLIER);
+			int sly_multiplier = GET_GAME_STATE (SLYLANDRO_MULTIPLIER);
 
 			ImGui_Text ("SLYLANDRO_MULTIPLIER");
 			ImGui_InputIntEx ("##SLYLANDRO_MULTIPLIER",
@@ -604,7 +604,7 @@ GamestatesTab01 (void)
 			if (ImGui_IsItemDeactivatedAfterEdit ()
 					&& sly_multiplier < (COUNT)~0 && sly_multiplier >= 0)
 			{
-				SET_CGAME_STATE (SLYLANDRO_MULTIPLIER, sly_multiplier);
+				SET_GAME_STATE (SLYLANDRO_MULTIPLIER, sly_multiplier);
 			}
 		}
 
@@ -644,13 +644,13 @@ GamestatesTab01 (void)
 		Spacer ();
 
 		{
-			int gamestate = GET_CGAME_STATE (MELNORME_RAINBOW_COUNT);
+			int gamestate = GET_GAME_STATE (MELNORME_RAINBOW_COUNT);
 
 			ImGui_Text ("MELNORME_RAINBOW_COUNT");
 			ImGui_InputIntEx ("##MELNORME_RAINBOW_COUNT", &gamestate, 0, 0, 0);
 			if (ImGui_IsItemDeactivatedAfterEdit () && gamestate < 11)
 			{
-				SET_CGAME_STATE (MELNORME_RAINBOW_COUNT, gamestate);
+				SET_GAME_STATE (MELNORME_RAINBOW_COUNT, gamestate);
 			}
 		}
 
@@ -662,10 +662,10 @@ GamestatesTab01 (void)
 			char buf[40];
 			static bool selected[MAX_RBW];
 			int cur_selected = 0;
-			int rbw_count = GET_CGAME_STATE (MELNORME_RAINBOW_COUNT);
+			int rbw_count = GET_GAME_STATE (MELNORME_RAINBOW_COUNT);
 			int bitmask = MAKE_WORD (
-				GET_CGAME_STATE (RAINBOW_WORLD0),
-				GET_CGAME_STATE (RAINBOW_WORLD1));
+				GET_GAME_STATE (RAINBOW_WORLD0),
+				GET_GAME_STATE (RAINBOW_WORLD1));
 
 			ImGui_BeginChild ("##RAINBOW_WORLD", ZERO_F, CARD_FLAGS,
 					ImGuiWindowFlags_MenuBar);
@@ -703,14 +703,14 @@ GamestatesTab01 (void)
 
 							bitmask ^= (1 << i);
 
-							SET_CGAME_STATE (RAINBOW_WORLD0, LOBYTE (bitmask));
-							SET_CGAME_STATE (RAINBOW_WORLD1, HIBYTE (bitmask));
+							SET_GAME_STATE (RAINBOW_WORLD0, LOBYTE (bitmask));
+							SET_GAME_STATE (RAINBOW_WORLD1, HIBYTE (bitmask));
 
 							if (selected[i] && cur_selected == rbw_count &&
 								rbw_count >= 0)
 							{
 								rbw_count--;
-								SET_CGAME_STATE (MELNORME_RAINBOW_COUNT,
+								SET_GAME_STATE (MELNORME_RAINBOW_COUNT,
 										rbw_count);
 							}
 						}
@@ -726,16 +726,16 @@ GamestatesTab01 (void)
 				if (ImGui_Button (ImStr (DBG_GMS_STR_BASE + 15))) // Set All
 				{
 					bitmask = ~0;
-					SET_CGAME_STATE (RAINBOW_WORLD0, LOBYTE (bitmask));
-					SET_CGAME_STATE (RAINBOW_WORLD1, HIBYTE (bitmask));
+					SET_GAME_STATE (RAINBOW_WORLD0, LOBYTE (bitmask));
+					SET_GAME_STATE (RAINBOW_WORLD1, HIBYTE (bitmask));
 				}
 				ImGui_SameLine ();
 
 				if (ImGui_Button (ImStr (DBG_GMS_STR_BASE + 16))) // Clear All
 				{
 					bitmask = 0;
-					SET_CGAME_STATE (RAINBOW_WORLD0, LOBYTE (bitmask));
-					SET_CGAME_STATE (RAINBOW_WORLD1, HIBYTE (bitmask));
+					SET_GAME_STATE (RAINBOW_WORLD0, LOBYTE (bitmask));
+					SET_GAME_STATE (RAINBOW_WORLD1, HIBYTE (bitmask));
 				}
 
 				ImGui_PopID ();
